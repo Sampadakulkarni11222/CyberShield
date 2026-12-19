@@ -39,25 +39,39 @@ if (!fs.existsSync(schemaPath)) {
   process.exit(1);
 }
 
-function resolveSsl(url) {
-  const lower = url.toLowerCase();
-  if (lower.includes('sslmode=disable') || process.env.PGSSL === 'false') return false;
+function buildSslConfig(rawUrl) {
+  const lower = rawUrl.toLowerCase();
+  if (lower.includes('sslmode=disable') || process.env.PGSSL === 'false') {
+    return { connectionString: rawUrl, ssl: false };
+  }
   if (
     (lower.includes('localhost') || lower.includes('127.0.0.1')) &&
     process.env.PGSSL !== 'true' &&
     !lower.includes('sslmode=require')
   ) {
-    return false;
+    return { connectionString: rawUrl, ssl: false };
   }
-  return { rejectUnauthorized: process.env.PGSSL_REJECT_UNAUTHORIZED === 'true' };
+  const ssl = { rejectUnauthorized: process.env.PGSSL_REJECT_UNAUTHORIZED === 'true' };
+  try {
+    const parsed = new URL(rawUrl);
+    const mode = parsed.searchParams.get('sslmode')?.toLowerCase();
+    if (mode && mode !== 'verify-full' && process.env.PGSSL_REJECT_UNAUTHORIZED !== 'true') {
+      parsed.searchParams.delete('sslmode');
+      return { connectionString: parsed.toString(), ssl };
+    }
+  } catch {
+    /* ignore */
+  }
+  return { connectionString: rawUrl, ssl };
 }
 
 async function migrate() {
   console.log(`[CyberShield Migration] Reading SQLite from: ${sqlitePath}`);
   const sqlite = new DatabaseSync(sqlitePath, { readOnly: true });
+  const { connectionString, ssl } = buildSslConfig(databaseUrl);
   const pool = new Pool({
-    connectionString: databaseUrl,
-    ssl: resolveSsl(databaseUrl),
+    connectionString,
+    ssl,
     max: 4,
   });
 

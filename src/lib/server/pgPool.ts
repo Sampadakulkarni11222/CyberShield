@@ -48,15 +48,48 @@ function resolveSslOption(connectionString: string): boolean | { rejectUnauthori
   };
 }
 
+function buildPoolConfig(rawConnectionString: string): {
+  connectionString: string;
+  ssl: boolean | { rejectUnauthorized: boolean };
+} {
+  const lower = rawConnectionString.toLowerCase();
+  const ssl = resolveSslOption(rawConnectionString);
+
+  try {
+    const parsed = new URL(rawConnectionString);
+    const sslMode = parsed.searchParams.get('sslmode')?.toLowerCase();
+    if (
+      sslMode &&
+      sslMode !== 'disable' &&
+      sslMode !== 'verify-full' &&
+      process.env.PGSSL_REJECT_UNAUTHORIZED !== 'true'
+    ) {
+      // Remove sslmode=require/prefer/verify-ca so pg-connection-string does not override `ssl` with verify-full on Supabase/Neon poolers
+      parsed.searchParams.delete('sslmode');
+      return { connectionString: parsed.toString(), ssl };
+    }
+  } catch {
+    if (lower.includes('sslmode=require') && process.env.PGSSL_REJECT_UNAUTHORIZED !== 'true') {
+      return {
+        connectionString: rawConnectionString.replace(/([?&])sslmode=require(&?)/i, (_, p1, p2) => (p2 ? p1 : '')),
+        ssl,
+      };
+    }
+  }
+
+  return { connectionString: rawConnectionString, ssl };
+}
+
 export function getPool(): DbPoolLike {
   if (globalThis.__cybershieldCustomPool) {
     return globalThis.__cybershieldCustomPool;
   }
   if (!globalThis.__cybershieldPgPool) {
-    const connectionString = getDatabaseUrl();
+    const rawConnectionString = getDatabaseUrl();
+    const { connectionString, ssl } = buildPoolConfig(rawConnectionString);
     const pool = new Pool({
       connectionString,
-      ssl: resolveSslOption(connectionString),
+      ssl,
       max: process.env.VERCEL ? 5 : 10,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
