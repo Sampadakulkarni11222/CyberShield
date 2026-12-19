@@ -3,17 +3,17 @@ import { dbUpdateIncident, dbAddAuditLog } from '@/lib/server/db';
 import { requireApiAuth, getClientIp } from '@/lib/server/requestAuth';
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  const { errorResponse, user } = await requireApiAuth(['admin']);
+  const { errorResponse, user } = await requireApiAuth(['admin'], req);
   if (errorResponse || !user) return errorResponse!;
 
   try {
     const body = await req.json();
-    const updated = dbUpdateIncident(params.id, body);
+    const updated = await dbUpdateIncident(params.id, body);
     if (!updated) {
       return NextResponse.json({ error: 'Incident not found.' }, { status: 404 });
     }
 
-    dbAddAuditLog({
+    await dbAddAuditLog({
       actor: user.email,
       actorRole: user.role,
       action: 'INCIDENT_UPDATED',

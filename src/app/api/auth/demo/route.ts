@@ -1,9 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { SESSION_COOKIE_NAME, signSessionToken } from '@/lib/server/auth';
 import { dbFindDemoUserByRole, dbUpdateUser, dbAddAuditLog } from '@/lib/server/db';
-import { getClientIp, toPublicUser } from '@/lib/server/requestAuth';
+import { getClientIp, getSessionCookieOptions, toPublicUser } from '@/lib/server/requestAuth';
+import { isDemoModeEnabled } from '@/lib/server/env';
 
 export async function POST(req: NextRequest) {
+  if (!isDemoModeEnabled()) {
+    return NextResponse.json(
+      { error: 'Passwordless demo mode is disabled in this environment.' },
+      { status: 403 }
+    );
+  }
+
   try {
     const body = await req.json();
     const role = body?.role;
@@ -11,12 +19,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid demo role requested.' }, { status: 400 });
     }
 
-    const user = dbFindDemoUserByRole(role);
+    const user = await dbFindDemoUserByRole(role);
     if (!user) {
       return NextResponse.json({ error: 'Demo account not available.' }, { status: 404 });
     }
 
-    const updated = dbUpdateUser(user.id, { lastActive: new Date().toISOString() }) || user;
+    const updated = (await dbUpdateUser(user.id, { lastActive: new Date().toISOString() })) || user;
     const token = await signSessionToken({
       sub: updated.id,
       email: updated.email,
@@ -26,7 +34,7 @@ export async function POST(req: NextRequest) {
       twoFactorEnabled: updated.twoFactorEnabled,
     });
 
-    dbAddAuditLog({
+    await dbAddAuditLog({
       actor: updated.email,
       actorRole: updated.role,
       action: 'DEMO_ACCESS_LOGIN',
@@ -37,13 +45,7 @@ export async function POST(req: NextRequest) {
     });
 
     const res = NextResponse.json({ user: toPublicUser(updated) });
-    res.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
-      secure: process.env.NODE_ENV === 'production',
-    });
+    res.cookies.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions(req));
     return res;
   } catch {
     return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });

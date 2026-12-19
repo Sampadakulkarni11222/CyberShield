@@ -8,11 +8,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   try {
     const body = await req.json();
-    const updated = dbUpdateFeedback(params.id, body);
+    const updated = await dbUpdateFeedback(params.id, body);
     if (!updated) {
       return NextResponse.json({ error: 'Feedback item not found.' }, { status: 404 });
     }
-    dbAddAuditLog({
+    await dbAddAuditLog({
       actor: user.email,
       actorRole: user.role,
       action: 'FEEDBACK_STATUS_UPDATED',

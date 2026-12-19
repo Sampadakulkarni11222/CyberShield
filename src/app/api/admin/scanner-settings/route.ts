@@ -7,20 +7,20 @@ import {
 } from '@/lib/server/db';
 import { requireApiAuth, getClientIp } from '@/lib/server/requestAuth';
 
-export async function GET() {
-  const { errorResponse } = await requireApiAuth(['admin']);
+export async function GET(req: NextRequest) {
+  const { errorResponse } = await requireApiAuth(['admin'], req);
   if (errorResponse) return errorResponse;
-  return NextResponse.json({ settings: dbGetScannerSettings() });
+  return NextResponse.json({ settings: await dbGetScannerSettings() });
 }
 
 export async function PUT(req: NextRequest) {
-  const { errorResponse, user } = await requireApiAuth(['admin']);
+  const { errorResponse, user } = await requireApiAuth(['admin'], req);
   if (errorResponse || !user) return errorResponse!;
 
   try {
     const body = await req.json();
-    const updated = dbUpdateScannerSettings(body);
-    dbAddAuditLog({
+    const updated = await dbUpdateScannerSettings(body);
+    await dbAddAuditLog({
       actor: user.email,
       actorRole: user.role,
       action: 'SCANNER_SETTINGS_UPDATED',
@@ -36,11 +36,11 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const { errorResponse, user } = await requireApiAuth(['admin']);
+  const { errorResponse, user } = await requireApiAuth(['admin'], req);
   if (errorResponse || !user) return errorResponse!;
 
-  const defaults = dbResetScannerSettings();
-  dbAddAuditLog({
+  const defaults = await dbResetScannerSettings();
+  await dbAddAuditLog({
     actor: user.email,
     actorRole: user.role,
     action: 'SCANNER_SETTINGS_RESET',

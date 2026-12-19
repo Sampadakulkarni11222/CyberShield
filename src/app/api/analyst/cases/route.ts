@@ -3,14 +3,14 @@ import { dbAddCase, dbListCases, dbAddAuditLog } from '@/lib/server/db';
 import { requireApiAuth, getClientIp } from '@/lib/server/requestAuth';
 import { AnalystCase } from '@/types';
 
-export async function GET() {
-  const { errorResponse } = await requireApiAuth(['analyst', 'admin']);
+export async function GET(req: NextRequest) {
+  const { errorResponse } = await requireApiAuth(['analyst', 'admin'], req);
   if (errorResponse) return errorResponse;
-  return NextResponse.json({ cases: dbListCases() });
+  return NextResponse.json({ cases: await dbListCases() });
 }
 
 export async function POST(req: NextRequest) {
-  const { errorResponse, user } = await requireApiAuth(['analyst', 'admin']);
+  const { errorResponse, user } = await requireApiAuth(['analyst', 'admin'], req);
   if (errorResponse || !user) return errorResponse!;
 
   try {
@@ -41,8 +41,8 @@ export async function POST(req: NextRequest) {
       ],
     };
 
-    const created = dbAddCase(newCase);
-    dbAddAuditLog({
+    const created = await dbAddCase(newCase);
+    await dbAddAuditLog({
       actor: user.email,
       actorRole: user.role,
       action: 'SOC_CASE_CREATED',

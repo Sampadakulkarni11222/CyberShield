@@ -6,7 +6,7 @@ import { ThreatIntelIndicator } from '@/types';
 export async function GET() {
   const { errorResponse } = await requireApiAuth(['analyst', 'admin']);
   if (errorResponse) return errorResponse;
-  return NextResponse.json({ threatIntel: dbListThreatIntel() });
+  return NextResponse.json({ threatIntel: await dbListThreatIntel() });
 }
 
 export async function POST(req: NextRequest) {
@@ -33,8 +33,8 @@ export async function POST(req: NextRequest) {
       notes: String(body?.notes || 'Added manually by SOC analyst for active threat blocking.').trim(),
     };
 
-    const created = dbAddThreatIntel(item);
-    dbAddAuditLog({
+    const created = await dbAddThreatIntel(item);
+    await dbAddAuditLog({
       actor: user.email,
       actorRole: user.role,
       action: 'THREAT_INTEL_ADDED',

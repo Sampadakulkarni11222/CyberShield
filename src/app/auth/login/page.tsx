@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Shield, Eye, EyeOff, LogIn, User, ShieldAlert, Settings } from 'lucide-react';
@@ -30,10 +30,22 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [demoModeEnabled, setDemoModeEnabled] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const { login, loginAsDemo } = useAuth();
   const toast = useToast();
   const router = useRouter();
+
+  useEffect(() => {
+    fetch('/api/auth/config', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && typeof d.demoModeEnabled === 'boolean') {
+          setDemoModeEnabled(d.demoModeEnabled);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const validate = () => {
     const e: typeof errors = {};
@@ -141,31 +153,33 @@ export default function LoginPage() {
           </p>
         </div>
 
-        {/* Demo access */}
-        <div className="mt-5 bg-surface-raised rounded-2xl border border-border-glass p-5">
-          <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-3 text-center">
-            — Demonstration Access (No Real Authentication) —
-          </p>
-          <div className="space-y-2">
-            {DEMO_ROLES.map((d) => (
-              <button
-                key={d.role}
-                onClick={() => handleDemo(d.role)}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl border border-border-glass bg-surface hover:bg-surface-raised hover:border-primary/20 transition-all text-left group"
-              >
-                <span className={`${d.color} opacity-80 group-hover:opacity-100`}>{d.icon}</span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-text-primary">{d.label}</p>
-                  <p className="text-xs text-text-muted truncate">{d.description}</p>
-                </div>
-                <LogIn size={14} className="text-text-muted group-hover:text-primary transition-colors shrink-0" />
-              </button>
-            ))}
+        {/* Demo access (only rendered in non-production when ENABLE_DEMO_MODE=true) */}
+        {demoModeEnabled && (
+          <div className="mt-5 bg-surface-raised rounded-2xl border border-border-glass p-5">
+            <p className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-3 text-center">
+              — Development Quick Demo Access —
+            </p>
+            <div className="space-y-2">
+              {DEMO_ROLES.map((d) => (
+                <button
+                  key={d.role}
+                  onClick={() => handleDemo(d.role)}
+                  className="w-full flex items-center gap-3 px-4 py-3 rounded-xl border border-border-glass bg-surface hover:bg-surface-raised hover:border-primary/20 transition-all text-left group"
+                >
+                  <span className={`${d.color} opacity-80 group-hover:opacity-100`}>{d.icon}</span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-text-primary">{d.label}</p>
+                    <p className="text-xs text-text-muted truncate">{d.description}</p>
+                  </div>
+                  <LogIn size={14} className="text-text-muted group-hover:text-primary transition-colors shrink-0" />
+                </button>
+              ))}
+            </div>
+            <p className="text-[10px] text-text-muted text-center mt-3 leading-relaxed">
+              Quick demo access is disabled automatically in production builds.
+            </p>
           </div>
-          <p className="text-[10px] text-text-muted text-center mt-3 leading-relaxed">
-            Demo logins are simulated and do not connect to any real server or store credentials.
-          </p>
-        </div>
+        )}
       </div>
     </div>
   );

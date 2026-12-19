@@ -5,7 +5,7 @@ import { requireApiAuth, getClientIp } from '@/lib/server/requestAuth';
 export async function GET() {
   const { errorResponse } = await requireApiAuth(['admin']);
   if (errorResponse) return errorResponse;
-  return NextResponse.json({ backups: dbListBackups() });
+  return NextResponse.json({ backups: await dbListBackups() });
 }
 
 export async function POST(req: NextRequest) {
@@ -13,8 +13,8 @@ export async function POST(req: NextRequest) {
   if (errorResponse || !user) return errorResponse!;
 
   try {
-    const snapshot = dbCreateBackupSnapshot();
-    dbAddAuditLog({
+    const snapshot = await dbCreateBackupSnapshot();
+    await dbAddAuditLog({
       actor: user.email,
       actorRole: user.role,
       action: 'BACKUP_SNAPSHOT_CREATED',
@@ -25,6 +25,6 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ backup: snapshot }, { status: 201 });
   } catch {
-    return NextResponse.json({ error: 'Failed to create SQLite backup snapshot.' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to create PostgreSQL backup snapshot.' }, { status: 500 });
   }
 }

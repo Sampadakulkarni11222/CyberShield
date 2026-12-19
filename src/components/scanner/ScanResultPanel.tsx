@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useAuth } from '@/lib/auth';
 import Link from 'next/link';
 import {
   ShieldAlert, ShieldCheck, ShieldX, ShieldQuestion,
@@ -34,8 +35,18 @@ export function ScanResultPanel({ scan, onReset, isGuest = false }: ScanResultPa
   const [fpReason, setFpReason] = useState('');
   const [fpSubmitting, setFpSubmitting] = useState(false);
   const [fpSubmitted, setFpSubmitted] = useState(Boolean(scan.reportedAsFalsePositive));
-  // Default to simple view so it's super easy for non-tech users
-  const [viewMode, setViewMode] = useState<'simple' | 'technical'>('simple');
+  // Default view mode respects saved Plain-English user preference
+  const { user } = useAuth();
+  const [viewMode, setViewMode] = useState<'simple' | 'technical'>(
+    user?.preferences?.plainEnglishMode === false ? 'technical' : 'simple'
+  );
+  const [hasManualViewOverride, setHasManualViewOverride] = useState(false);
+
+  useEffect(() => {
+    if (!hasManualViewOverride && user?.preferences) {
+      setViewMode(user.preferences.plainEnglishMode ? 'simple' : 'technical');
+    }
+  }, [user?.preferences, hasManualViewOverride]);
   const [techTab, setTechTab] = useState<'indicators' | 'telemetry' | 'network'>('indicators');
 
   const toast = useToast();
@@ -137,37 +148,50 @@ export function ScanResultPanel({ scan, onReset, isGuest = false }: ScanResultPa
   };
 
   const plainInfo = getPlainEnglishSummary();
+  const showAutoWarnBanner = isHighRisk && (user?.preferences?.autoWarnHighRisk ?? true);
 
   return (
     <div className="space-y-6 animate-fade-up">
+      {showAutoWarnBanner && (
+        <div
+          role="alert"
+          className="rounded-xl border border-risk-high/50 bg-risk-high/15 px-4 py-3 flex items-start gap-3 text-xs text-risk-high shadow-glow-crimson"
+        >
+          <ShieldAlert size={18} className="shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold">Automatic High-Risk Warning Enabled: Do Not Open or Trust This Item</p>
+            <p className="text-text-secondary mt-0.5">
+              This warning banner is shown because Automatic High-Risk Warning is turned on in your Profile Preferences.
+            </p>
+          </div>
+        </div>
+      )}
       {/* ============================================================
           MAIN VERDICT HERO CARD (Designed for EVERYONE to understand)
           ============================================================ */}
       <div
-        className={`relative rounded-2xl border p-6 overflow-hidden transition-all duration-300 ${
-          isHighRisk
-            ? 'bg-risk-high/10 border-risk-high/40 shadow-glow-crimson'
-            : isMediumRisk
+        className={`relative rounded-2xl border p-6 overflow-hidden transition-all duration-300 ${isHighRisk
+          ? 'bg-risk-high/10 border-risk-high/40 shadow-glow-crimson'
+          : isMediumRisk
             ? 'bg-risk-medium/10 border-risk-medium/40'
             : isInconclusive
-            ? 'bg-risk-inconclusive/10 border-risk-inconclusive/40'
-            : 'bg-risk-low/10 border-risk-low/40 shadow-glow-emerald'
-        }`}
+              ? 'bg-risk-inconclusive/10 border-risk-inconclusive/40'
+              : 'bg-risk-low/10 border-risk-low/40 shadow-glow-emerald'
+          }`}
       >
         <div className="relative flex flex-col lg:flex-row items-center justify-between gap-6">
           {/* Left Column: Clear Plain-English Verdict */}
           <div className="flex-1 space-y-3 text-left">
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`text-xs px-2.5 py-1 rounded-full font-mono font-bold border flex items-center gap-1.5 ${
-                  isHighRisk
-                    ? 'bg-risk-high/20 text-risk-high border-risk-high/40'
-                    : isMediumRisk
+                className={`text-xs px-2.5 py-1 rounded-full font-mono font-bold border flex items-center gap-1.5 ${isHighRisk
+                  ? 'bg-risk-high/20 text-risk-high border-risk-high/40'
+                  : isMediumRisk
                     ? 'bg-risk-medium/20 text-risk-medium border-risk-medium/40'
                     : isInconclusive
-                    ? 'bg-risk-inconclusive/20 text-text-primary border-risk-inconclusive/40'
-                    : 'bg-risk-low/20 text-risk-low border-risk-low/40'
-                }`}
+                      ? 'bg-risk-inconclusive/20 text-text-primary border-risk-inconclusive/40'
+                      : 'bg-risk-low/20 text-risk-low border-risk-low/40'
+                  }`}
               >
                 {isHighRisk && <ShieldX size={14} className="animate-pulse" />}
                 {isMediumRisk && <AlertTriangle size={14} />}
@@ -215,17 +239,16 @@ export function ScanResultPanel({ scan, onReset, isGuest = false }: ScanResultPa
 
             <div className="flex flex-col gap-1 text-center sm:text-left sm:border-l border-border-glass sm:pl-4 min-w-[130px]">
               <span className="text-[11px] uppercase font-mono tracking-widest text-text-muted">Safety Score</span>
-              <span className={`text-base font-bold capitalize ${
-                isHighRisk ? 'text-risk-high' : isMediumRisk ? 'text-risk-medium' : 'text-risk-low'
-              }`}>
+              <span className={`text-base font-bold capitalize ${isHighRisk ? 'text-risk-high' : isMediumRisk ? 'text-risk-medium' : 'text-risk-low'
+                }`}>
                 {scan.riskLevel} Risk
               </span>
               <span className="text-xs text-text-muted leading-tight">
                 {isHighRisk
                   ? 'High risk of fraud or malware'
                   : isMediumRisk
-                  ? 'Caution recommended'
-                  : 'Passed standard safety checks'}
+                    ? 'Caution recommended'
+                    : 'Passed standard safety checks'}
               </span>
             </div>
           </div>
@@ -247,23 +270,21 @@ export function ScanResultPanel({ scan, onReset, isGuest = false }: ScanResultPa
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-text-muted font-mono font-bold uppercase mr-1 w-full sm:w-auto">View Mode:</span>
           <button
-            onClick={() => setViewMode('simple')}
-            className={`flex-1 sm:flex-initial justify-center px-3 py-2 rounded-lg text-xs font-bold font-mono transition-all flex items-center gap-1.5 ${
-              viewMode === 'simple'
-                ? 'bg-primary text-background shadow-glow'
-                : 'text-text-muted hover:text-text-primary bg-surface border border-border-glass sm:border-transparent sm:bg-transparent'
-            }`}
+            onClick={() => { setHasManualViewOverride(true); setViewMode('simple'); }}
+            className={`flex-1 sm:flex-initial justify-center px-3 py-2 rounded-lg text-xs font-bold font-mono transition-all flex items-center gap-1.5 ${viewMode === 'simple'
+              ? 'bg-primary text-background shadow-glow'
+              : 'text-text-muted hover:text-text-primary bg-surface border border-border-glass sm:border-transparent sm:bg-transparent'
+              }`}
           >
             <UserCheck size={14} className="shrink-0" />
             <span>Simple Guide (For Everyone)</span>
           </button>
           <button
-            onClick={() => setViewMode('technical')}
-            className={`flex-1 sm:flex-initial justify-center px-3 py-2 rounded-lg text-xs font-bold font-mono transition-all flex items-center gap-1.5 ${
-              viewMode === 'technical'
-                ? 'bg-primary text-background shadow-glow'
-                : 'text-text-muted hover:text-text-primary bg-surface border border-border-glass sm:border-transparent sm:bg-transparent'
-            }`}
+            onClick={() => { setHasManualViewOverride(true); setViewMode('technical'); }}
+            className={`flex-1 sm:flex-initial justify-center px-3 py-2 rounded-lg text-xs font-bold font-mono transition-all flex items-center gap-1.5 ${viewMode === 'technical'
+              ? 'bg-primary text-background shadow-glow'
+              : 'text-text-muted hover:text-text-primary bg-surface border border-border-glass sm:border-transparent sm:bg-transparent'
+              }`}
           >
             <Terminal size={14} className="shrink-0" />
             <span>Technical Details (For IT)</span>
@@ -346,13 +367,12 @@ export function ScanResultPanel({ scan, onReset, isGuest = false }: ScanResultPa
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-text-primary">{ind.title}</span>
                     <span
-                      className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded font-bold ${
-                        ind.severity === 'high'
-                          ? 'bg-risk-high/15 text-risk-high'
-                          : ind.severity === 'medium'
+                      className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded font-bold ${ind.severity === 'high'
+                        ? 'bg-risk-high/15 text-risk-high'
+                        : ind.severity === 'medium'
                           ? 'bg-risk-medium/15 text-risk-medium'
                           : 'bg-risk-low/15 text-risk-low'
-                      }`}
+                        }`}
                     >
                       {ind.severity === 'high' ? 'High Risk' : ind.severity === 'medium' ? 'Warning' : 'Low Risk'}
                     </span>
@@ -396,26 +416,23 @@ export function ScanResultPanel({ scan, onReset, isGuest = false }: ScanResultPa
           <div className="flex flex-wrap gap-2 border-b border-border-glass pb-2 text-xs font-mono">
             <button
               onClick={() => setTechTab('indicators')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${
-                techTab === 'indicators' ? 'bg-primary/15 text-primary border border-primary/30 font-bold' : 'text-text-muted hover:text-text-primary'
-              }`}
+              className={`px-3 py-1.5 rounded-lg transition-all ${techTab === 'indicators' ? 'bg-primary/15 text-primary border border-primary/30 font-bold' : 'text-text-muted hover:text-text-primary'
+                }`}
             >
               Heuristic Signals ({scan.indicators.length})
             </button>
             <button
               onClick={() => setTechTab('telemetry')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${
-                techTab === 'telemetry' ? 'bg-primary/15 text-primary border border-primary/30 font-bold' : 'text-text-muted hover:text-text-primary'
-              }`}
+              className={`px-3 py-1.5 rounded-lg transition-all ${techTab === 'telemetry' ? 'bg-primary/15 text-primary border border-primary/30 font-bold' : 'text-text-muted hover:text-text-primary'
+                }`}
             >
               Evidence Notes ({scan.evidence.length})
             </button>
             {scan.technicalDetails && (
               <button
                 onClick={() => setTechTab('network')}
-                className={`px-3 py-1.5 rounded-lg transition-all ${
-                  techTab === 'network' ? 'bg-primary/15 text-primary border border-primary/30 font-bold' : 'text-text-muted hover:text-text-primary'
-                }`}
+                className={`px-3 py-1.5 rounded-lg transition-all ${techTab === 'network' ? 'bg-primary/15 text-primary border border-primary/30 font-bold' : 'text-text-muted hover:text-text-primary'
+                  }`}
               >
                 Network & TLS Telemetry
               </button>

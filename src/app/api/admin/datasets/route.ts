@@ -6,7 +6,7 @@ import { DatasetInfo } from '@/types';
 export async function GET() {
   const { errorResponse } = await requireApiAuth(['admin']);
   if (errorResponse) return errorResponse;
-  return NextResponse.json({ datasets: dbListDatasets() });
+  return NextResponse.json({ datasets: await dbListDatasets() });
 }
 
 export async function POST(req: NextRequest) {
@@ -32,8 +32,8 @@ export async function POST(req: NextRequest) {
       source,
     };
 
-    const created = dbAddDataset(ds);
-    dbAddAuditLog({
+    const created = await dbAddDataset(ds);
+    await dbAddAuditLog({
       actor: user.email,
       actorRole: user.role,
       action: 'DATASET_IMPORTED',

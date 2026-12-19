@@ -591,11 +591,11 @@ function ThreatVectorsSection() {
     },
     {
       icon: Video,
-      title: 'Video Safety & AI Deepfakes',
-      description: 'Check videos for AI-generated deepfakes, manipulated voices, and fake celebrity endorsements designed to promote scams.',
+      title: 'Video Safety & Container Checks',
+      description: 'Inspect video uploads for valid container headers, embedded metadata scam URLs, and crypto giveaway lure signatures.',
       color: 'violet',
       href: '/scanner/video',
-      tag: 'DEEPFAKE_VERIFIER',
+      tag: 'MEDIA_VERIFIER',
     },
   ];
 

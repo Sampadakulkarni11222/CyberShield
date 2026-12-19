@@ -25,6 +25,7 @@ export default function ThreatIntelligencePage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [addOpen, setAddOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [newIoc, setNewIoc] = useState({
     indicator: '',
     type: 'domain' as ThreatIntelIndicator['type'],
@@ -32,6 +33,28 @@ export default function ThreatIntelligencePage() {
     associatedCampaign: '',
     notes: '',
   });
+
+  const handleStatusChange = async (id: string, nextStatus: ThreatIntelIndicator['status']) => {
+    setUpdatingId(id);
+    try {
+      const res = await fetch(`/api/analyst/threat-intel/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        toast('error', 'IOC Update Failed', data.error || 'Could not update indicator state.');
+        return;
+      }
+      await refreshState();
+      toast('success', 'IOC Status Updated', `Indicator moved to "${nextStatus}".`);
+    } catch {
+      toast('error', 'Network Error', 'Failed to update IOC status.');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
 
   const handleAddIoc = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -170,6 +193,7 @@ export default function ThreatIntelligencePage() {
                     <th className="py-3 px-4 font-medium">Source Feed</th>
                     <th className="py-3 px-4 font-medium">Last Updated</th>
                     <th className="py-3 px-4 font-medium">Status</th>
+                    <th className="py-3 px-4 font-medium text-right">State Control</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
@@ -194,6 +218,19 @@ export default function ThreatIntelligencePage() {
                       <td className="py-3 px-4 text-text-muted">{formatDate(ti.lastUpdated)}</td>
                       <td className="py-3 px-4">
                         <StatusBadge status={ti.status} />
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <select
+                          aria-label={`Status for ${ti.indicator}`}
+                          value={ti.status}
+                          disabled={updatingId === ti.id}
+                          onChange={(e) => handleStatusChange(ti.id, e.target.value as ThreatIntelIndicator['status'])}
+                          className="rounded-md bg-surface-raised border border-border-glass text-text-primary text-[11px] px-2 py-1 focus:outline-none focus:border-primary/50"
+                        >
+                          <option value="active">Active</option>
+                          <option value="monitoring">Monitoring</option>
+                          <option value="deprecated">Deprecated</option>
+                        </select>
                       </td>
                     </tr>
                   ))}

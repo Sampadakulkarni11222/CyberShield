@@ -1,16 +1,16 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   User, Lock, Shield, Eye, EyeOff, Key, Smartphone, LogOut,
   CheckCircle, AlertTriangle, HelpCircle, Bell, Globe, Mail,
-  FileText, MessageSquare, ExternalLink, Lightbulb, Check
+  FileText, MessageSquare, ExternalLink, Lightbulb, Check, Star, Send
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageHeader, DemoBanner } from '@/components/ui/Feedback';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { Input, Select, Textarea } from '@/components/ui/Input';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { useAuth } from '@/lib/auth';
 import { useToast } from '@/lib/toast';
@@ -23,10 +23,96 @@ export default function ProfilePage() {
   const [department, setDepartment] = useState(user?.department || 'Marketing & Communications');
   const [isEditingProfile, setIsEditingProfile] = useState(false);
 
-  // Friendly protection preferences
-  const [emailAlerts, setEmailAlerts] = useState(true);
-  const [autoWarnHighRisk, setAutoWarnHighRisk] = useState(true);
-  const [plainEnglishMode, setPlainEnglishMode] = useState(true);
+  // Friendly protection preferences persisted in PostgreSQL
+  const [emailAlerts, setEmailAlerts] = useState(user?.preferences?.emailAlerts ?? true);
+  const [autoWarnHighRisk, setAutoWarnHighRisk] = useState(user?.preferences?.autoWarnHighRisk ?? true);
+  const [plainEnglishMode, setPlainEnglishMode] = useState(user?.preferences?.plainEnglishMode ?? true);
+  const [savingPrefs, setSavingPrefs] = useState(false);
+
+  // Feedback form state
+  const [fbCategory, setFbCategory] = useState('url');
+  const [fbRating, setFbRating] = useState(5);
+  const [fbMessage, setFbMessage] = useState('');
+  const [submittingFeedback, setSubmittingFeedback] = useState(false);
+  const [feedbackSent, setFeedbackSent] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setName(user.name);
+      if (user.department) setDepartment(user.department);
+      if (user.preferences) {
+        setEmailAlerts(user.preferences.emailAlerts);
+        setAutoWarnHighRisk(user.preferences.autoWarnHighRisk);
+        setPlainEnglishMode(user.preferences.plainEnglishMode);
+      }
+    }
+  }, [user]);
+
+  const handleTogglePreference = async (
+    key: 'plainEnglishMode' | 'autoWarnHighRisk' | 'emailAlerts',
+    nextValue: boolean
+  ) => {
+    const nextPrefs = {
+      plainEnglishMode,
+      autoWarnHighRisk,
+      emailAlerts,
+      [key]: nextValue,
+    };
+    setPlainEnglishMode(nextPrefs.plainEnglishMode);
+    setAutoWarnHighRisk(nextPrefs.autoWarnHighRisk);
+    setEmailAlerts(nextPrefs.emailAlerts);
+    setSavingPrefs(true);
+    try {
+      const res = await fetch('/api/auth/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ preferences: nextPrefs }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        toast('error', 'Preference Save Failed', err.error || 'Could not save preferences.');
+        return;
+      }
+      await refreshUser();
+      toast('success', 'Preference Saved', 'Your preference has been persisted in PostgreSQL.');
+    } catch {
+      toast('error', 'Network Error', 'Could not reach server to save preferences.');
+    } finally {
+      setSavingPrefs(false);
+    }
+  };
+
+  const handleFeedbackSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fbMessage.trim()) {
+      toast('error', 'Feedback Required', 'Please write a brief note before submitting.');
+      return;
+    }
+    setSubmittingFeedback(true);
+    try {
+      const res = await fetch('/api/analyst/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          category: fbCategory,
+          rating: fbRating,
+          message: fbMessage.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast('error', 'Submission Failed', data.error || 'Could not submit feedback.');
+        return;
+      }
+      setFbMessage('');
+      setFeedbackSent(true);
+      toast('success', 'Thank You!', 'Your feedback has been sent to the Security Operations team.');
+    } catch {
+      toast('error', 'Network Error', 'Failed to send feedback.');
+    } finally {
+      setSubmittingFeedback(false);
+    }
+  };
 
   // Password state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -224,8 +310,8 @@ export default function ProfilePage() {
               variant="danger"
               size="sm"
               className="w-full text-xs font-bold font-mono"
-              onClick={() => {
-                logout();
+              onClick={async () => {
+                await logout();
                 if (typeof window !== 'undefined') window.location.href = '/';
               }}
               leftIcon={<LogOut size={14} />}
@@ -256,7 +342,8 @@ export default function ProfilePage() {
                   </p>
                 </div>
                 <button
-                  onClick={() => setPlainEnglishMode(!plainEnglishMode)}
+                  disabled={savingPrefs}
+                  onClick={() => handleTogglePreference('plainEnglishMode', !plainEnglishMode)}
                   className={`w-11 h-6 rounded-full transition-colors relative shrink-0 p-0.5 ${
                     plainEnglishMode ? 'bg-primary' : 'bg-surface-raised border border-border-glass'
                   }`}
@@ -276,7 +363,8 @@ export default function ProfilePage() {
                   </p>
                 </div>
                 <button
-                  onClick={() => setAutoWarnHighRisk(!autoWarnHighRisk)}
+                  disabled={savingPrefs}
+                  onClick={() => handleTogglePreference('autoWarnHighRisk', !autoWarnHighRisk)}
                   className={`w-11 h-6 rounded-full transition-colors relative shrink-0 p-0.5 ${
                     autoWarnHighRisk ? 'bg-primary' : 'bg-surface-raised border border-border-glass'
                   }`}
@@ -296,7 +384,8 @@ export default function ProfilePage() {
                   </p>
                 </div>
                 <button
-                  onClick={() => setEmailAlerts(!emailAlerts)}
+                  disabled={savingPrefs}
+                  onClick={() => handleTogglePreference('emailAlerts', !emailAlerts)}
                   className={`w-11 h-6 rounded-full transition-colors relative shrink-0 p-0.5 ${
                     emailAlerts ? 'bg-primary' : 'bg-surface-raised border border-border-glass'
                   }`}
@@ -461,10 +550,80 @@ export default function ProfilePage() {
 
               <div className="flex items-center justify-between pt-2">
                 <span className="text-[11px] text-text-muted font-mono">
-                  Passwords operate locally within your current browser session.
+                  Password hashes are bcrypt-secured and stored in PostgreSQL.
                 </span>
                 <Button type="submit" size="sm" loading={isUpdatingPassword} leftIcon={<Key size={14} />} className="btn-glow font-mono text-xs">
                   Update Password
+                </Button>
+              </div>
+            </form>
+          </div>
+
+          {/* Scanner Feedback Form */}
+          <div className="cyber-card p-6">
+            <div className="flex items-center gap-2 mb-1">
+              <MessageSquare size={18} className="text-primary" />
+              <h3 className="text-sm font-bold text-text-primary">Share Feedback with Security Analysts</h3>
+            </div>
+            <p className="text-xs text-text-muted mb-4">
+              Tell us how clear the scan verdicts were or report scanner suggestions directly to our SOC team.
+            </p>
+
+            {feedbackSent && (
+              <div className="mb-4 p-3 rounded-lg bg-risk-low/10 border border-risk-low/30 text-xs text-risk-low flex items-center gap-2">
+                <CheckCircle size={14} />
+                <span>Feedback submitted and logged for analyst review.</span>
+              </div>
+            )}
+
+            <form onSubmit={handleFeedbackSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Select
+                  label="Scanner / Feature"
+                  value={fbCategory}
+                  onChange={(e) => setFbCategory(e.target.value)}
+                  options={[
+                    { value: 'url', label: 'URL & Link Scanner' },
+                    { value: 'email', label: 'Email Phishing Analyzer' },
+                    { value: 'whatsapp', label: 'WhatsApp Message Inspector' },
+                    { value: 'file', label: 'File Malware Scanner' },
+                    { value: 'image', label: 'QR & Image Scanner' },
+                    { value: 'video', label: 'Video Inspection' },
+                    { value: 'general', label: 'General Experience' },
+                  ]}
+                />
+                <Select
+                  label="Rating"
+                  value={String(fbRating)}
+                  onChange={(e) => setFbRating(Number(e.target.value))}
+                  options={[
+                    { value: '5', label: '5 / 5 — Very Helpful' },
+                    { value: '4', label: '4 / 5 — Helpful' },
+                    { value: '3', label: '3 / 5 — Okay' },
+                    { value: '2', label: '2 / 5 — Confusing' },
+                    { value: '1', label: '1 / 5 — Needs Improvement' },
+                  ]}
+                />
+              </div>
+
+              <Textarea
+                label="Your Feedback"
+                placeholder="Describe what worked well or what felt unclear..."
+                value={fbMessage}
+                onChange={(e) => setFbMessage(e.target.value)}
+                rows={3}
+                required
+              />
+
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  size="sm"
+                  loading={submittingFeedback}
+                  leftIcon={<Send size={14} />}
+                  className="btn-glow font-mono text-xs"
+                >
+                  Submit Feedback
                 </Button>
               </div>
             </form>

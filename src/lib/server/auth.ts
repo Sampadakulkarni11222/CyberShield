@@ -16,11 +16,36 @@ interface InternalJwtClaims extends SessionPayload {
   exp: number;
 }
 
+declare global {
+  // eslint-disable-next-line no-var
+  var __cybershieldEdgeJwtFallback: string | undefined;
+}
+
 function getSecretString(): string {
-  return (
-    process.env.CYBERSHIELD_JWT_SECRET ||
-    'cybershield-local-backend-signing-secret-2026-change-in-prod'
-  );
+  const secret = process.env.CYBERSHIELD_JWT_SECRET?.trim();
+  if (secret) {
+    if (process.env.NODE_ENV === 'production' && secret.length < 32) {
+      throw new Error(
+        'CYBERSHIELD_JWT_SECRET must be at least 32 characters in production.'
+      );
+    }
+    return secret;
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'Missing required environment variable: CYBERSHIELD_JWT_SECRET must be set in production.'
+    );
+  }
+
+  if (!globalThis.__cybershieldEdgeJwtFallback) {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    globalThis.__cybershieldEdgeJwtFallback = Array.from(bytes, (b) =>
+      b.toString(16).padStart(2, '0')
+    ).join('');
+  }
+  return globalThis.__cybershieldEdgeJwtFallback;
 }
 
 function toBase64Url(bytes: Uint8Array): string {

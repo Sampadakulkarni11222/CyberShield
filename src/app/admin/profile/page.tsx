@@ -60,8 +60,8 @@ export default function AdminProfilePage() {
             variant="danger"
             size="sm"
             className="w-full mt-4"
-            onClick={() => {
-              logout();
+            onClick={async () => {
+              await logout();
               if (typeof window !== 'undefined') window.location.href = '/';
             }}
             leftIcon={<LogOut size={14} />}

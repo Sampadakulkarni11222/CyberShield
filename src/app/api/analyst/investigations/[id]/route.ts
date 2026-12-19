@@ -8,7 +8,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   try {
     const body = await req.json();
-    const updated = dbUpdateInvestigation(params.id, {
+    const updated = await dbUpdateInvestigation(params.id, {
       ...body,
       lastActivity: body.lastActivity || new Date().toISOString(),
     });
@@ -16,7 +16,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       return NextResponse.json({ error: 'Investigation not found.' }, { status: 404 });
     }
 
-    dbAddAuditLog({
+    await dbAddAuditLog({
       actor: user.email,
       actorRole: user.role,
       action: 'INVESTIGATION_UPDATED',

@@ -8,7 +8,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   try {
     const body = await req.json();
-    const updated = dbUpdateCase(params.id, {
+    const updated = await dbUpdateCase(params.id, {
       ...body,
       updatedAt: body.updatedAt || new Date().toISOString(),
     });
@@ -16,7 +16,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       return NextResponse.json({ error: 'Case not found.' }, { status: 404 });
     }
 
-    dbAddAuditLog({
+    await dbAddAuditLog({
       actor: user.email,
       actorRole: user.role,
       action: 'SOC_CASE_UPDATED',

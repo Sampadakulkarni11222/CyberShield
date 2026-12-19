@@ -13,7 +13,12 @@ import { formatFileSize, generateScanId } from '@/lib/utils';
 import { ScanRecord } from '@/types';
 
 export default function VideoScannerPage() {
-  const [selectedVideo, setSelectedVideo] = useState<{ name: string; size: number; previewUrl: string } | null>(null);
+  const [selectedVideo, setSelectedVideo] = useState<{
+    name: string;
+    size: number;
+    previewUrl: string;
+    file?: File;
+  } | null>(null);
   const [error, setError] = useState('');
   const [scanState, setScanState] = useState<'idle' | 'scanning' | 'done'>('idle');
   const [scanProgress, setScanProgress] = useState(0);
@@ -33,6 +38,7 @@ export default function VideoScannerPage() {
       name: file.name,
       size: file.size,
       previewUrl,
+      file,
     });
     setScanState('idle');
     setCurrentResult(null);
@@ -60,11 +66,18 @@ export default function VideoScannerPage() {
     }, 180);
 
     try {
-      const res = await fetch('/api/scans/video', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: selectedVideo.name, size: selectedVideo.size }),
-      });
+      let res: Response;
+      if (selectedVideo.file) {
+        const fd = new FormData();
+        fd.append('file', selectedVideo.file);
+        res = await fetch('/api/scans/video', { method: 'POST', body: fd });
+      } else {
+        res = await fetch('/api/scans/video', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: selectedVideo.name, size: selectedVideo.size }),
+        });
+      }
       const data = await res.json();
       clearInterval(interval);
       setScanProgress(100);
@@ -105,7 +118,7 @@ export default function VideoScannerPage() {
       />
 
       <div className="mb-6">
-        <DemoBanner message="Sampling Disclaimer: CyberShield samples keyframe intervals and does NOT inspect every individual video frame. Synthetic voice and QR overlays are evaluated heuristically." />
+        <DemoBanner message="Inspection Scope: Validates real video container magic bytes (MP4/WebM/AVI), SHA-256 hash, embedded metadata URLs, and filename rules. Neural deepfake ML frame inference is not active on this serverless runtime." />
       </div>
 
       <Card className="mb-8">
@@ -176,7 +189,7 @@ export default function VideoScannerPage() {
 
           {scanState === 'scanning' && (
             <div className="mt-6 pt-6 border-t border-border-glass space-y-2">
-              <LoadingBar progress={scanProgress} label="Extracting keyframes, analyzing facial landmark sync, and detecting on-screen QR overlays..." />
+              <LoadingBar progress={scanProgress} label="Hashing binary stream, validating video container headers, and scanning metadata URLs..." />
               <p className="text-[11px] font-mono text-text-muted text-right">{scanProgress}% completed</p>
             </div>
           )}

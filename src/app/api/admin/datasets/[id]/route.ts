@@ -6,12 +6,12 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   const { errorResponse, user } = await requireApiAuth(['admin']);
   if (errorResponse || !user) return errorResponse!;
 
-  const deleted = dbDeleteDataset(params.id);
+  const deleted = await dbDeleteDataset(params.id);
   if (!deleted) {
     return NextResponse.json({ error: 'Dataset not found.' }, { status: 404 });
   }
 
-  dbAddAuditLog({
+  await dbAddAuditLog({
     actor: user.email,
     actorRole: user.role,
     action: 'DATASET_DELETED',

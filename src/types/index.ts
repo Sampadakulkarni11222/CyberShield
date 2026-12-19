@@ -92,7 +92,10 @@ export interface ScanRecord {
     duration?: string;
     resolution?: string;
     framesAnalyzed?: number;
+    analysisMode?: string;
+    sha256?: string;
   };
+  userId?: string;
   reportedAsFalsePositive?: boolean;
 }
 
@@ -141,6 +144,7 @@ export interface FalsePositiveReport {
   userExplanation: string;
   submittedAt: string;
   submittedBy: string;
+  userId?: string;
   status: 'pending' | 'approved' | 'rejected';
   analystDecisionNotes?: string;
   reviewedBy?: string;
@@ -166,6 +170,12 @@ export interface AnalystCase {
   }[];
 }
 
+export interface UserPreferences {
+  plainEnglishMode: boolean;
+  autoWarnHighRisk: boolean;
+  emailAlerts: boolean;
+}
+
 export interface AdminUser {
   id: string;
   name: string;
@@ -177,6 +187,7 @@ export interface AdminUser {
   lastActive: string;
   twoFactorEnabled: boolean;
   department?: string;
+  preferences?: UserPreferences;
 }
 
 export interface DetectionRule {

@@ -2,21 +2,32 @@ import { NextRequest, NextResponse } from 'next/server';
 import { SESSION_COOKIE_NAME, signSessionToken } from '@/lib/server/auth';
 import { verifyPassword } from '@/lib/server/password';
 import { dbFindUserByEmail, dbUpdateUser, dbAddAuditLog } from '@/lib/server/db';
-import { getClientIp, toPublicUser } from '@/lib/server/requestAuth';
+import { getClientIp, getSessionCookieOptions, toPublicUser } from '@/lib/server/requestAuth';
+import { enforceRateLimit, rateLimitExceededResponse } from '@/lib/server/rateLimit';
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
     const body = await req.json();
-    const email = String(body?.email || '').trim();
+    const email = String(body?.email || '').trim().toLowerCase();
     const password = String(body?.password || '');
 
     if (!email || !password) {
       return NextResponse.json({ error: 'Email and password are required.' }, { status: 400 });
     }
 
-    const user = dbFindUserByEmail(email);
+    const rl = await enforceRateLimit({
+      key: `auth:login:${ip}:${email}`,
+      limit: 15,
+      windowSeconds: 300,
+    });
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl, 'Too many sign-in attempts');
+    }
+
+    const user = await dbFindUserByEmail(email);
     if (!user) {
-      dbAddAuditLog({
+      await dbAddAuditLog({
         actor: email,
         actorRole: 'guest',
         action: 'LOGIN_FAILED',
@@ -25,7 +36,7 @@ export async function POST(req: NextRequest) {
         ipAddress: getClientIp(req),
         details: 'Account not found.',
       });
-      return NextResponse.json({ error: 'No account found with that email address.' }, { status: 401 });
+      return NextResponse.json({ error: 'Invalid email or password.' }, { status: 401 });
     }
 
     if (user.status === 'suspended') {
@@ -34,7 +45,7 @@ export async function POST(req: NextRequest) {
 
     const valid = await verifyPassword(password, user.passwordHash);
     if (!valid) {
-      dbAddAuditLog({
+      await dbAddAuditLog({
         actor: user.email,
         actorRole: user.role,
         action: 'LOGIN_FAILED',
@@ -43,10 +54,10 @@ export async function POST(req: NextRequest) {
         ipAddress: getClientIp(req),
         details: 'Invalid password attempt.',
       });
-      return NextResponse.json({ error: 'Incorrect password. For seeded demo accounts use: Demo@1234' }, { status: 401 });
+      return NextResponse.json({ error: 'Invalid email or password.' }, { status: 401 });
     }
 
-    const updated = dbUpdateUser(user.id, { lastActive: new Date().toISOString() }) || user;
+    const updated = (await dbUpdateUser(user.id, { lastActive: new Date().toISOString() })) || user;
     const token = await signSessionToken({
       sub: updated.id,
       email: updated.email,
@@ -56,7 +67,7 @@ export async function POST(req: NextRequest) {
       twoFactorEnabled: updated.twoFactorEnabled,
     });
 
-    dbAddAuditLog({
+    await dbAddAuditLog({
       actor: updated.email,
       actorRole: updated.role,
       action: 'USER_LOGIN',
@@ -67,13 +78,7 @@ export async function POST(req: NextRequest) {
     });
 
     const res = NextResponse.json({ user: toPublicUser(updated) });
-    res.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
-      secure: process.env.NODE_ENV === 'production',
-    });
+    res.cookies.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions(req));
     return res;
   } catch {
     return NextResponse.json({ error: 'Invalid login payload.' }, { status: 400 });

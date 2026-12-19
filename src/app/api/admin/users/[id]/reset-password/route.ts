@@ -7,16 +7,16 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const { errorResponse, user: adminUser } = await requireApiAuth(['admin']);
   if (errorResponse || !adminUser) return errorResponse!;
 
-  const targetUser = dbFindUserById(params.id);
+  const targetUser = await dbFindUserById(params.id);
   if (!targetUser) {
     return NextResponse.json({ error: 'User account not found.' }, { status: 404 });
   }
 
   const tempPassword = 'Demo@1234';
   const passwordHash = await hashPassword(tempPassword);
-  dbUpdateUser(targetUser.id, { passwordHash });
+  await dbUpdateUser(targetUser.id, { passwordHash });
 
-  dbAddAuditLog({
+  await dbAddAuditLog({
     actor: adminUser.email,
     actorRole: adminUser.role,
     action: 'ADMIN_PASSWORD_RESET',

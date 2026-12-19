@@ -2,10 +2,20 @@ import { NextRequest, NextResponse } from 'next/server';
 import { SESSION_COOKIE_NAME, signSessionToken } from '@/lib/server/auth';
 import { hashPassword } from '@/lib/server/password';
 import { dbFindUserByEmail, dbCreateUser, dbAddAuditLog } from '@/lib/server/db';
-import { getClientIp, toPublicUser } from '@/lib/server/requestAuth';
+import { getClientIp, getSessionCookieOptions, toPublicUser } from '@/lib/server/requestAuth';
+import { enforceRateLimit, rateLimitExceededResponse } from '@/lib/server/rateLimit';
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const rl = await enforceRateLimit({
+      key: `auth:register:${ip}`,
+      limit: 10,
+      windowSeconds: 900,
+    });
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl, 'Too many registration attempts');
+    }
     const body = await req.json();
     const name = String(body?.name || '').trim();
     const email = String(body?.email || '').trim().toLowerCase();
@@ -18,13 +28,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const existing = dbFindUserByEmail(email);
+    const existing = await dbFindUserByEmail(email);
     if (existing) {
       return NextResponse.json({ error: 'An account with this email already exists.' }, { status: 409 });
     }
 
     const passwordHash = await hashPassword(password);
-    const created = dbCreateUser({ name, email, passwordHash });
+    const created = await dbCreateUser({ name, email, passwordHash });
 
     const token = await signSessionToken({
       sub: created.id,
@@ -35,7 +45,7 @@ export async function POST(req: NextRequest) {
       twoFactorEnabled: created.twoFactorEnabled,
     });
 
-    dbAddAuditLog({
+    await dbAddAuditLog({
       actor: created.email,
       actorRole: created.role,
       action: 'USER_REGISTERED',
@@ -46,13 +56,7 @@ export async function POST(req: NextRequest) {
     });
 
     const res = NextResponse.json({ user: toPublicUser(created) }, { status: 201 });
-    res.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
-      secure: process.env.NODE_ENV === 'production',
-    });
+    res.cookies.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions(req));
     return res;
   } catch {
     return NextResponse.json({ error: 'Registration failed.' }, { status: 400 });

@@ -5,11 +5,11 @@ import { Briefcase, AlertTriangle, Clock, User, CheckCircle, Search, ChevronRigh
 import { AppShell } from '@/components/layout/AppShell';
 import { PageHeader, DemoBanner, EmptyState } from '@/components/ui/Feedback';
 import { Button } from '@/components/ui/Button';
-import { Select, Textarea } from '@/components/ui/Input';
+import { Input, Select, Textarea } from '@/components/ui/Input';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { StatusBadge } from '@/components/ui/Badge';
 import { Dialog } from '@/components/ui/Dialog';
-import { useAppState, useAppDispatch } from '@/lib/store';
+import { useAppState, useAppDispatch, useRefreshAppState } from '@/lib/store';
 import { useAuth } from '@/lib/auth';
 import { useToast } from '@/lib/toast';
 import { formatDate, formatRelativeTime, generateId } from '@/lib/utils';
@@ -18,6 +18,7 @@ import { AnalystCase } from '@/types';
 export default function CaseManagementPage() {
   const { cases } = useAppState();
   const dispatch = useAppDispatch();
+  const refreshState = useRefreshAppState();
   const { user } = useAuth();
   const toast = useToast();
 
@@ -25,6 +26,56 @@ export default function CaseManagementPage() {
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [selectedCase, setSelectedCase] = useState<AnalystCase | null>(null);
   const [newTimelineNote, setNewTimelineNote] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [newCaseForm, setNewCaseForm] = useState({
+    title: '',
+    priority: 'high' as AnalystCase['priority'],
+    findingsSummary: '',
+    relatedScanIdsText: '',
+  });
+
+  const handleCreateCase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCaseForm.title.trim()) {
+      setCreateError('Case title is required.');
+      return;
+    }
+    setCreateError('');
+    setCreating(true);
+    try {
+      const relatedScanIds = newCaseForm.relatedScanIdsText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const res = await fetch('/api/analyst/cases', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: newCaseForm.title.trim(),
+          priority: newCaseForm.priority,
+          findingsSummary: newCaseForm.findingsSummary.trim(),
+          relatedScanIds,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCreateError(data.error || 'Could not create SOC case.');
+        toast('error', 'Create Case Failed', data.error || 'Could not create case.');
+        return;
+      }
+      await refreshState();
+      setCreateOpen(false);
+      setNewCaseForm({ title: '', priority: 'high', findingsSummary: '', relatedScanIdsText: '' });
+      toast('success', 'SOC Case Created', `Opened ${data.case.id}: ${data.case.title}`);
+    } catch {
+      setCreateError('Network error while creating case.');
+      toast('error', 'Network Error', 'Failed to create SOC case.');
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const filtered = cases.filter((c) => {
     const matchStatus = statusFilter === 'all' || c.status === statusFilter;
@@ -84,10 +135,15 @@ export default function CaseManagementPage() {
       <PageHeader
         title="Incident & Case Management"
         subtitle="Coordinate cross-vector campaigns, consolidate related scans, and track active remediation workflows."
+        actions={
+          <Button size="sm" onClick={() => setCreateOpen(true)} leftIcon={<Plus size={14} />}>
+            Create Case
+          </Button>
+        }
       />
 
       <div className="mb-6">
-        <DemoBanner message="Incident Response Console: Cases track related threat campaigns across multiple user scans. Changes update local incident records." />
+        <DemoBanner message="SOC Case Management: Create and track correlated threat campaigns persisted in PostgreSQL." />
       </div>
 
       {/* Filters */}
@@ -235,6 +291,56 @@ export default function CaseManagementPage() {
           </div>
         </Dialog>
       )}
+      {/* Create Case Dialog */}
+      <Dialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Create SOC Investigation Case"
+        description="Group related malicious scans and coordinate analyst remediation."
+      >
+        <form onSubmit={handleCreateCase} className="space-y-4 text-xs">
+          <Input
+            label="Case Title"
+            placeholder="Coordinated Credential Phishing Campaign — Payroll Portal"
+            value={newCaseForm.title}
+            onChange={(e) => setNewCaseForm((p) => ({ ...p, title: e.target.value }))}
+            error={createError}
+            required
+          />
+          <Select
+            label="Priority"
+            value={newCaseForm.priority}
+            onChange={(e) => setNewCaseForm((p) => ({ ...p, priority: e.target.value as AnalystCase['priority'] }))}
+            options={[
+              { value: 'critical', label: 'Critical' },
+              { value: 'high', label: 'High' },
+              { value: 'medium', label: 'Medium' },
+              { value: 'low', label: 'Low' },
+            ]}
+          />
+          <Input
+            label="Linked Scan IDs (Optional, comma-separated)"
+            placeholder="scan-url-001, scan-email-001"
+            value={newCaseForm.relatedScanIdsText}
+            onChange={(e) => setNewCaseForm((p) => ({ ...p, relatedScanIdsText: e.target.value }))}
+          />
+          <Textarea
+            label="Initial Findings Summary"
+            placeholder="Summarize attack vector, IOC correlations, and containment priorities..."
+            value={newCaseForm.findingsSummary}
+            onChange={(e) => setNewCaseForm((p) => ({ ...p, findingsSummary: e.target.value }))}
+            rows={3}
+          />
+          <div className="flex justify-end gap-2 pt-2 border-t border-border-glass">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setCreateOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" loading={creating}>
+              Create Case
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </AppShell>
   );
 }

@@ -6,16 +6,16 @@ export async function POST(req: NextRequest) {
   const { errorResponse, user } = await requireApiAuth(['admin']);
   if (errorResponse || !user) return errorResponse!;
 
-  dbResetSeedData();
-  dbAddAuditLog({
+  await dbResetSeedData();
+  await dbAddAuditLog({
     actor: user.email,
     actorRole: user.role,
     action: 'DATABASE_SEED_RESET',
-    target: 'cybershield.db',
+    target: 'postgresql',
     status: 'warning',
     ipAddress: getClientIp(req),
     details: 'Administrator reset database to baseline seed state.',
   });
 
-  return NextResponse.json({ success: true, ...dbGetFullState() });
+  return NextResponse.json({ success: true, ...(await dbGetFullState()) });
 }

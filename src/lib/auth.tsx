@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { UserRole } from '@/types';
+import { UserRole, UserPreferences } from '@/types';
 
 export interface AuthUser {
   id: string;
@@ -10,6 +10,7 @@ export interface AuthUser {
   role: UserRole;
   department?: string;
   twoFactorEnabled: boolean;
+  preferences?: UserPreferences;
 }
 
 interface AuthContextType {

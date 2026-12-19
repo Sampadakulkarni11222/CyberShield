@@ -8,7 +8,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   try {
     const body = await req.json();
-    const updated = dbUpdateDetectionRule(params.id, {
+    const updated = await dbUpdateDetectionRule(params.id, {
       ...body,
       lastModified: body.lastModified || new Date().toISOString(),
     });
@@ -16,7 +16,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       return NextResponse.json({ error: 'Detection rule not found.' }, { status: 404 });
     }
 
-    dbAddAuditLog({
+    await dbAddAuditLog({
       actor: user.email,
       actorRole: user.role,
       action: 'DETECTION_RULE_UPDATED',

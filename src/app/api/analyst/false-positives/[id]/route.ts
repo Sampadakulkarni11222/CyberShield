@@ -8,7 +8,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   try {
     const body = await req.json();
-    const updated = dbUpdateFalsePositive(params.id, {
+    const updated = await dbUpdateFalsePositive(params.id, {
       ...body,
       reviewedBy: body.reviewedBy || user.name,
       reviewedAt: body.reviewedAt || new Date().toISOString(),
@@ -17,7 +17,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       return NextResponse.json({ error: 'False-positive report not found.' }, { status: 404 });
     }
 
-    dbAddAuditLog({
+    await dbAddAuditLog({
       actor: user.email,
       actorRole: user.role,
       action: 'FALSE_POSITIVE_REVIEWED',

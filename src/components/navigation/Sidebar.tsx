@@ -301,7 +301,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
       {/* Footer controls */}
       <div className={cn('border-t border-border-glass p-2.5 space-y-1 shrink-0')}>
         <button
-          onClick={() => { logout(); router.push('/'); }}
+          onClick={async () => { await logout(); router.push('/'); }}
           className={cn(
             'flex items-center gap-2.5 w-full rounded-lg px-2.5 py-2 text-sm text-text-muted hover:text-risk-high hover:bg-risk-high/10 transition-all duration-200',
             collapsed && 'justify-center'
@@ -415,7 +415,7 @@ export function MobileNav({ open, onClose }: { open: boolean; onClose: () => voi
             </div>
           </div>
           <button
-            onClick={() => { logout(); router.push('/'); onClose(); }}
+            onClick={async () => { await logout(); router.push('/'); onClose(); }}
             className="flex items-center gap-2.5 w-full rounded-lg px-2.5 py-2 text-sm text-text-muted hover:text-risk-high hover:bg-risk-high/10 transition-all"
           >
             <LogOut size={16} />

@@ -3,9 +3,16 @@ import dns from 'node:dns/promises';
 import tls from 'node:tls';
 import { ScanRecord, ScanIndicator, RiskLevel } from '@/types';
 import { dbListThreatIntel, dbListDetectionRules, dbGetScannerSettings } from '@/lib/server/db';
+import {
+  checkAbuseIpDb,
+  checkAlienVaultOtx,
+  checkGoogleSafeBrowsing,
+  checkVirusTotalFileHash,
+  checkVirusTotalUrl,
+} from '@/lib/server/externalIntel';
 
-function classifyScore(score: number): RiskLevel {
-  const s = dbGetScannerSettings();
+async function classifyScore(score: number): Promise<RiskLevel> {
+  const s = await dbGetScannerSettings();
   const high = Math.max(40, Math.min(98, Number(s.highRiskThreshold) || 68));
   const med = Math.max(10, Math.min(high - 5, Number(s.mediumRiskThreshold) || 32));
   if (score >= high) return 'high';
@@ -50,8 +57,8 @@ const KNOWN_BRANDS: Record<string, string[]> = {
 const SHORTENERS = ['bit.ly', 'tinyurl.com', 't.co', 'cutt.ly', 'rb.gy', 'is.gd', 'ow.ly', 'tiny.cc'];
 const RISKY_TLDS = ['.info', '.top', '.xyz', '.click', '.tk', '.ml', '.ga', '.cf', '.gq', '.zip', '.mov', '.work'];
 
-function isRuleEnabled(category: string): boolean {
-  const rules = dbListDetectionRules();
+async function isRuleEnabled(category: string): Promise<boolean> {
+  const rules = await dbListDetectionRules();
   const matching = rules.filter((r) => r.category === category);
   if (matching.length === 0) return true;
   return matching.some((r) => r.status === 'enabled');
@@ -144,7 +151,7 @@ export async function inspectUrlServer(rawUrl: string): Promise<ScanRecord> {
   ];
 
   // Cross-reference Threat Intel DB
-  const iocs = dbListThreatIntel().filter((t) => t.status === 'active');
+  const iocs = (await dbListThreatIntel()).filter((t) => t.status === 'active');
   const iocMatch = iocs.find(
     (t) =>
       hostname === t.indicator.toLowerCase() ||
@@ -165,7 +172,7 @@ export async function inspectUrlServer(rawUrl: string): Promise<ScanRecord> {
   }
 
   // Brand typosquatting & impersonation
-  if (isRuleEnabled('url_heuristics')) {
+  if (await isRuleEnabled('url_heuristics')) {
     for (const [brand, officialDomains] of Object.entries(KNOWN_BRANDS)) {
       const isOfficial = officialDomains.some((d) => hostname === d || hostname.endsWith('.' + d));
       if (!isOfficial) {
@@ -266,7 +273,7 @@ export async function inspectUrlServer(rawUrl: string): Promise<ScanRecord> {
 
   // Credential / payment lure path keywords
   if (
-    isRuleEnabled('credential_harvesting') &&
+    (await isRuleEnabled('credential_harvesting')) &&
     /(login|verify|update-billing|auth|account|confirm|password|wallet|claim|gift|package-delivery|meter)/.test(
       hostname + pathAndQuery
     )
@@ -287,11 +294,34 @@ export async function inspectUrlServer(rawUrl: string): Promise<ScanRecord> {
     }
   }
 
-  // Live DNS + TLS lookup
-  const [dnsRes, tlsRes] = await Promise.all([
+  // Live DNS + TLS lookup + optional external threat-intel feeds (run concurrently)
+  const [dnsRes, tlsRes, vtRes, gsbRes, otxRes] = await Promise.all([
     resolveDnsWithTimeout(hostname),
-    parsed.protocol === 'https:' ? inspectTlsWithTimeout(hostname) : Promise.resolve({} as { issuer?: string; validUntil?: string; authorized?: boolean }),
+    parsed.protocol === 'https:'
+      ? inspectTlsWithTimeout(hostname)
+      : Promise.resolve({} as { issuer?: string; validUntil?: string; authorized?: boolean }),
+    checkVirusTotalUrl(parsed.href),
+    checkGoogleSafeBrowsing(parsed.href),
+    checkAlienVaultOtx(hostname),
   ]);
+
+  const abuseRes = await checkAbuseIpDb(dnsRes.ips[0]);
+  for (const ext of [vtRes, gsbRes, otxRes, abuseRes]) {
+    if (!ext.configured) continue;
+    evidence.push(`[External API — ${ext.label}] ${ext.summary}`);
+    if (ext.matched) {
+      score += ext.scoreDelta;
+      indicators.push({
+        id: `ind-ext-${ext.provider}-${Date.now()}`,
+        category: `External Intel (${ext.label})`,
+        title: `${ext.label} Flagged Threat`,
+        description: ext.summary,
+        severity: ext.severity,
+        confidence: ext.severity === 'high' ? 0.95 : 0.72,
+        evidenceSnippet: parsed.href,
+      });
+    }
+  }
 
   if (dnsRes.ips.length > 0) {
     evidence.push(`Live DNS A-record resolved: ${dnsRes.ips.join(', ')}`);
@@ -333,7 +363,7 @@ export async function inspectUrlServer(rawUrl: string): Promise<ScanRecord> {
   }
 
   const finalScore = Math.max(4, Math.min(99, score));
-  const riskLevel: RiskLevel = classifyScore(finalScore);
+  const riskLevel: RiskLevel = await classifyScore(finalScore);
 
   const verdictTitle =
     riskLevel === 'high'
@@ -517,7 +547,7 @@ export async function inspectEmailServer(params: {
   }
 
   const finalScore = Math.max(6, Math.min(99, score));
-  const riskLevel: RiskLevel = classifyScore(finalScore);
+  const riskLevel: RiskLevel = await classifyScore(finalScore);
 
   if (indicators.length === 0) {
     indicators.push({
@@ -627,7 +657,7 @@ export async function inspectWhatsappServer(params: {
   }
 
   const finalScore = Math.max(6, Math.min(99, score));
-  const riskLevel: RiskLevel = classifyScore(finalScore);
+  const riskLevel: RiskLevel = await classifyScore(finalScore);
 
   if (indicators.length === 0) {
     indicators.push({
@@ -724,12 +754,12 @@ function detectMagicSignature(buf: Buffer): { sig: string; kind: 'pe_exe' | 'pdf
   return { sig: 'Generic Binary / Data Stream', kind: 'unknown' };
 }
 
-export function inspectFileServer(params: {
+export async function inspectFileServer(params: {
   fileName: string;
   fileSize: number;
   mimeType: string;
   buffer?: Buffer;
-}): ScanRecord {
+}): Promise<ScanRecord> {
   const { fileName, fileSize, mimeType, buffer } = params;
   const lowerName = fileName.toLowerCase();
 
@@ -762,7 +792,7 @@ export function inspectFileServer(params: {
     : { sig: 'Static Metadata Profile', kind: 'unknown' as const };
 
   // Check hash against Threat Intel DB
-  const iocs = dbListThreatIntel().filter((t) => t.type === 'sha256' && t.status === 'active');
+  const iocs = (await dbListThreatIntel()).filter((t) => t.type === 'sha256' && t.status === 'active');
   const hashMatch = iocs.find((t) => t.indicator.toLowerCase() === sha256.toLowerCase());
   if (hashMatch) {
     score += 75;
@@ -819,7 +849,7 @@ export function inspectFileServer(params: {
   }
 
   // High Shannon entropy
-  if (isRuleEnabled('file_entropy') && entropy >= 7.2) {
+  if ((await isRuleEnabled('file_entropy')) && entropy >= 7.2) {
     score += 28;
     indicators.push({
       id: 'ind-file-entropy',
@@ -832,6 +862,21 @@ export function inspectFileServer(params: {
   }
 
   if (buffer) {
+    const vtHashRes = await checkVirusTotalFileHash(sha256);
+    if (vtHashRes.configured) {
+      evidence.push(`[External API — ${vtHashRes.label}] ${vtHashRes.summary}`);
+      if (vtHashRes.matched) {
+        score += vtHashRes.scoreDelta;
+        indicators.push({
+          id: 'ind-file-vt',
+          category: 'External Intel (VirusTotal)',
+          title: 'VirusTotal Multi-Engine Malware Match',
+          description: vtHashRes.summary,
+          severity: vtHashRes.severity,
+          evidenceSnippet: sha256,
+        });
+      }
+    }
     evidence.push(`Computed SHA-256: ${sha256}`);
     evidence.push(`Measured Shannon Binary Entropy: ${entropy} / 8.00 across ${buffer.length} bytes.`);
     evidence.push(`Detected File Signature: ${magic.sig}`);
@@ -840,7 +885,7 @@ export function inspectFileServer(params: {
   }
 
   const finalScore = Math.max(5, Math.min(99, score));
-  const riskLevel: RiskLevel = classifyScore(finalScore);
+  const riskLevel: RiskLevel = await classifyScore(finalScore);
 
   if (indicators.length === 0) {
     indicators.push({
@@ -1010,65 +1055,178 @@ export async function inspectImageQrServer(params: {
   };
 }
 
-export function inspectVideoServer(params: { fileName: string; fileSize: number }): ScanRecord {
-  const lower = params.fileName.toLowerCase();
-  const isCryptoOrDeepfake = /(crypto|giveaway|livestream|elon|deepfake|double|eth|btc|airdrop)/.test(lower);
+function detectVideoContainer(buffer: Buffer): { format: string; kind: 'mp4' | 'webm' | 'avi' | 'unknown' } {
+  if (buffer.length >= 12 && buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+    const brand = buffer.subarray(8, 12).toString('ascii').replace(/[^\x20-\x7e]/g, '');
+    return { format: `ISO Base Media / MP4 (${brand || 'ftyp'})`, kind: 'mp4' };
+  }
+  if (
+    buffer.length >= 4 &&
+    buffer[0] === 0x1a &&
+    buffer[1] === 0x45 &&
+    buffer[2] === 0xdf &&
+    buffer[3] === 0xa3
+  ) {
+    return { format: 'EBML / WebM / Matroska Container', kind: 'webm' };
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'AVI '
+  ) {
+    return { format: 'RIFF AVI Container', kind: 'avi' };
+  }
+  return { format: 'Unrecognized Video Container Header', kind: 'unknown' };
+}
+
+function parseMp4DurationSeconds(buffer: Buffer): number | undefined {
+  const limit = Math.min(buffer.length, 4 * 1024 * 1024);
+  const idx = buffer.subarray(0, limit).indexOf('mvhd');
+  if (idx < 0 || idx + 28 >= limit) return undefined;
+  const version = buffer[idx + 4];
+  if (version === 0 && idx + 24 < limit) {
+    const timescale = buffer.readUInt32BE(idx + 16);
+    const duration = buffer.readUInt32BE(idx + 20);
+    if (timescale > 0 && duration > 0) return Math.round(duration / timescale);
+  }
+  return undefined;
+}
+
+export async function inspectVideoServer(params: {
+  fileName: string;
+  fileSize: number;
+  buffer?: Buffer;
+}): Promise<ScanRecord> {
+  const { fileName, fileSize, buffer } = params;
+  const lower = fileName.toLowerCase();
+  let score = 8;
+  const indicators: ScanIndicator[] = [];
+  const evidence: string[] = [];
+
+  const sha256 = buffer ? crypto.createHash('sha256').update(buffer).digest('hex') : undefined;
+  const container = buffer ? detectVideoContainer(buffer) : undefined;
+  const durationSec = buffer && container?.kind === 'mp4' ? parseMp4DurationSeconds(buffer) : undefined;
+
+  if (buffer && container) {
+    evidence.push(`Static Binary Header Inspection: ${container.format} (${buffer.length} bytes inspected).`);
+    evidence.push(`Computed SHA-256: ${sha256}`);
+    if (container.kind === 'unknown') {
+      score += 36;
+      indicators.push({
+        id: 'ind-vid-container',
+        category: 'Container Validation',
+        title: 'Unrecognized or Spoofed Video Container Header',
+        description: 'Uploaded bytes do not start with standard MP4 (ftyp), WebM/MKV (EBML), or AVI magic bytes.',
+        severity: 'medium',
+        evidenceSnippet: container.format,
+      });
+    }
+
+    // Check embedded ASCII URLs inside container metadata chunks
+    const textChunk = buffer.subarray(0, Math.min(buffer.length, 2 * 1024 * 1024)).toString('latin1');
+    const embeddedUrls = Array.from(new Set(textChunk.match(/https?:\/\/[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}[^\s"'<>]*/g) || [])).slice(0, 5);
+    const nonStandardUrls = embeddedUrls.filter(
+      (u) => !/(w3\.org|apple\.com|iso\.org|xiph\.org|webmproject\.org|google\.com\/schemas|ns\.adobe\.com)/i.test(u)
+    );
+    if (nonStandardUrls.length > 0) {
+      score += 30;
+      evidence.push(`Extracted ${nonStandardUrls.length} non-schema embedded URL(s) in container metadata: ${nonStandardUrls.join(', ')}`);
+      indicators.push({
+        id: 'ind-vid-urls',
+        category: 'Metadata String Scan',
+        title: 'Embedded External URLs in Video Container',
+        description: 'Suspicious hyperlinks were detected inside the raw file metadata/container.',
+        severity: 'medium',
+        evidenceSnippet: nonStandardUrls[0],
+      });
+    }
+  } else {
+    evidence.push('Sample metadata heuristic evaluation (no binary video stream uploaded).');
+  }
+
+  // Honest rule/keyword check on filename
+  const isCryptoOrDeepfakeName = /(crypto|giveaway|livestream|deepfake|airdrop|double-eth|double-btc)/.test(lower);
+  if (isCryptoOrDeepfakeName) {
+    score += 65;
+    indicators.push({
+      id: 'ind-vid-lure',
+      category: 'Rule & Keyword Heuristics',
+      title: 'High-Risk Crypto Giveaway / Impersonation Lure Filename',
+      description: 'Filename contains terms strongly correlated with cloned crypto giveaway livestream scams.',
+      severity: 'high',
+      confidence: 0.78,
+      evidenceSnippet: fileName,
+    });
+  }
+
+  evidence.push(
+    'Detection Method: Container magic-byte verification, SHA-256 hashing, metadata string scan, and filename rules. Neural video frame/audio deepfake ML inference is NOT enabled on this serverless runtime.'
+  );
+
+  const finalScore = Math.max(6, Math.min(99, score));
+  const riskLevel: RiskLevel = await classifyScore(finalScore);
+
+  if (indicators.length === 0) {
+    indicators.push({
+      id: 'ind-vid-clean',
+      category: 'Container & Metadata Check',
+      title: 'Valid Video Container — No Embedded Scam Links Found',
+      description: 'Container header matches standard video format with no embedded phishing URLs in metadata.',
+      severity: 'info',
+    });
+  }
+
+  const sizeMbText =
+    fileSize >= 1024 * 1024
+      ? `${(fileSize / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(fileSize / 1024))} KB`;
 
   return {
     id: `scan-video-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     scanNumber: genScanNum(),
     category: 'video',
-    target: params.fileName,
-    targetDisplay: `${params.fileName} (${Math.max(1, Math.round(params.fileSize / (1024 * 1024)))} MB)`,
+    target: fileName,
+    targetDisplay: `${fileName} (${sizeMbText})`,
     timestamp: new Date().toISOString(),
-    riskLevel: isCryptoOrDeepfake ? 'high' : 'low',
-    riskScore: isCryptoOrDeepfake ? 89 : 14,
-    verdictTitle: isCryptoOrDeepfake
-      ? 'Synthetic Deepfake / Crypto Scam Overlay Detected'
-      : 'Standard Video Stream — No Scam Overlays Detected',
-    summary: isCryptoOrDeepfake
-      ? 'Keyframe heuristics identified patterns associated with unauthorized celebrity footage, synthetic audio cloning, or crypto QR scam overlays.'
-      : 'Sampled keyframe audit completed without detecting promotional QR scam overlays or synthetic lip-sync anomalies.',
-    indicators: isCryptoOrDeepfake
-      ? [
-          {
-            id: 'ind-vid-1',
-            category: 'Deepfake & Overlay Heuristics',
-            title: 'Crypto Giveaway / Synthetic Impersonation Signature',
-            description: 'Stream characteristics correlate with cloned executive/celebrity crypto giveaway lures.',
-            severity: 'high',
-            confidence: 0.91,
-            evidenceSnippet: params.fileName,
-          },
-        ]
-      : [
-          {
-            id: 'ind-vid-clean',
-            category: 'Keyframe Inspection',
-            title: 'No Malicious QR Overlays Flagged',
-            description: 'Sampled keyframe boundaries passed baseline consistency checks.',
-            severity: 'info',
-          },
-        ],
-    evidence: [
-      'Analyzed video metadata and sampled keyframe heuristics server-side.',
-      'No embedded links or QR overlays were executed.',
-    ],
-    recommendations: isCryptoOrDeepfake
-      ? [
-          'Never send cryptocurrency to "double your deposit" giveaway streams.',
-          'Report the channel/video immediately as impersonation fraud.',
-        ]
-      : ['Remain cautious of any on-screen QR codes or urgent off-platform investment links.'],
+    riskLevel,
+    riskScore: finalScore,
+    verdictTitle:
+      riskLevel === 'high'
+        ? 'High-Risk Video Scam Pattern / Spoofed Container'
+        : riskLevel === 'medium'
+        ? 'Suspicious Video Metadata — Verify Source'
+        : 'Video Container & Metadata Passed Checks',
+    summary:
+      riskLevel === 'high'
+        ? 'Container or filename heuristics matched high-risk crypto giveaway impersonation or malformed video structure.'
+        : riskLevel === 'medium'
+        ? 'Uploaded video has unrecognized container headers or embedded third-party metadata URLs. Verify source before sharing.'
+        : 'Video container header and metadata strings passed static checks. Note: visual/audio deepfake neural inference requires an external GPU model endpoint.',
+    indicators,
+    evidence,
+    recommendations:
+      riskLevel === 'high'
+        ? [
+            'Never send cryptocurrency to "double your deposit" giveaway streams or on-screen QR wallets.',
+            'Report impersonation clips directly on the hosting platform.',
+          ]
+        : [
+            'Remain vigilant for any on-screen QR codes or urgency claims inside video audio/frames.',
+            'For forensic deepfake neural detection, escalate high-value media to an external GPU media pipeline.',
+          ],
     videoMeta: {
-      duration: '0:45',
-      resolution: '1920x1080',
-      framesAnalyzed: 90,
+      duration: durationSec !== undefined ? `${Math.floor(durationSec / 60)}:${String(durationSec % 60).padStart(2, '0')}` : 'Unavailable',
+      resolution: 'Not parsed (codec decode disabled on serverless)',
+      framesAnalyzed: 0,
+      analysisMode: buffer
+        ? 'Static Container & Metadata Inspection (Rule/Heuristic — No Neural ML)'
+        : 'Filename Metadata Heuristic Only (No Binary Uploaded)',
+      ...(sha256 ? { sha256 } : {}),
     },
     technicalDetails: {
-      videoDurationSec: 45,
-      sampledFramesCount: 90,
-      suspiciousFrameTimestamps: isCryptoOrDeepfake ? ['00:12', '00:28', '00:41'] : [],
+      ...(durationSec !== undefined ? { videoDurationSec: durationSec } : {}),
+      sampledFramesCount: 0,
+      fileSignature: container?.format ?? 'Sample Metadata Only',
     },
   };
 }

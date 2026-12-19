@@ -3,19 +3,19 @@ import { dbUpdateThreatIntel, dbAddAuditLog } from '@/lib/server/db';
 import { requireApiAuth, getClientIp } from '@/lib/server/requestAuth';
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  const { errorResponse, user } = await requireApiAuth(['analyst', 'admin']);
+  const { errorResponse, user } = await requireApiAuth(['analyst', 'admin'], req);
   if (errorResponse || !user) return errorResponse!;
 
   try {
     const body = await req.json();
-    const updated = dbUpdateThreatIntel(params.id, {
+    const updated = await dbUpdateThreatIntel(params.id, {
       ...body,
       lastUpdated: new Date().toISOString(),
     });
     if (!updated) {
       return NextResponse.json({ error: 'IOC indicator not found.' }, { status: 404 });
     }
-    dbAddAuditLog({
+    await dbAddAuditLog({
       actor: user.email,
       actorRole: user.role,
       action: 'THREAT_INTEL_UPDATED',

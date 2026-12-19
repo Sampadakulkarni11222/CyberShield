@@ -8,12 +8,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   try {
     const body = await req.json();
-    const updated = dbUpdateMessagingAlert(params.id, body);
+    const updated = await dbUpdateMessagingAlert(params.id, body);
     if (!updated) {
       return NextResponse.json({ error: 'Messaging alert not found.' }, { status: 404 });
     }
 
-    dbAddAuditLog({
+    await dbAddAuditLog({
       actor: user.email,
       actorRole: user.role,
       action: 'MESSAGING_ALERT_UPDATED',

@@ -23,11 +23,16 @@ export default function ForgotPasswordPage() {
     setError('');
     setLoading(true);
     try {
-      await fetch('/api/auth/forgot-password', {
+      const res = await fetch('/api/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
       });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Could not process reset request.');
+        return;
+      }
       setSent(true);
     } catch {
       setError('Could not dispatch reset request. Please try again.');
@@ -61,7 +66,7 @@ export default function ForgotPasswordPage() {
                 If an account exists for <strong className="text-text-primary">{email}</strong>, a password reset link has been sent.
               </p>
               <p className="text-xs text-text-muted mb-6">
-                This is a demonstration — no actual email is sent. In production, a time-limited secure reset link would be delivered.
+                If an active account matches, a single-use reset link valid for 30 minutes has been sent via configured email delivery.
               </p>
               <Link href="/auth/login">
                 <Button variant="outline" className="w-full" leftIcon={<ArrowLeft size={15} />}>Back to Sign In</Button>

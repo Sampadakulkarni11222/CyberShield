@@ -5,9 +5,13 @@ import { inspectUrlServer } from '@/lib/server/scanners';
 import { BrowserProtectionEvent } from '@/types';
 
 export async function GET() {
-  const { errorResponse } = await requireApiAuth();
-  if (errorResponse) return errorResponse;
-  return NextResponse.json({ browserEvents: dbListBrowserEvents() });
+  const { errorResponse, user } = await requireApiAuth();
+  if (errorResponse || !user) return errorResponse!;
+  const events =
+    user.role === 'user'
+      ? await dbListBrowserEvents(user.id)
+      : await dbListBrowserEvents();
+  return NextResponse.json({ browserEvents: events });
 }
 
 export async function POST(req: NextRequest) {
@@ -38,8 +42,8 @@ export async function POST(req: NextRequest) {
       actionTaken,
     };
 
-    const saved = dbAddBrowserEvent(event);
-    dbAddAuditLog({
+    const saved = await dbAddBrowserEvent(event, user.id);
+    await dbAddAuditLog({
       actor: user.email,
       actorRole: user.role,
       action: 'BROWSER_INTERCEPT_EVENT',
