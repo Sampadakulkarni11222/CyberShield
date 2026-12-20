@@ -136,6 +136,8 @@ async function run() {
     const analystCasesRoute = await import('@/app/api/analyst/cases/route');
     const analystIntelIdRoute = await import('@/app/api/analyst/threat-intel/[id]/route');
     const analystFeedbackRoute = await import('@/app/api/analyst/feedback/route');
+    const chatRoute = await import('@/app/api/chat/route');
+    const chatbotMod = await import('@/lib/server/chatbot');
 
     // Reset clean seed data
     await dbMod.dbResetSeedData();
@@ -670,6 +672,76 @@ async function run() {
       );
       const before = await dbMod.dbGetScanById('scan-stale-retention-test');
       assert.equal(before, null, 'Expired scan should be pruned automatically by 90-day retention');
+    });
+
+    await test('5.5 AI Chatbot API supports status, grounded functionality Q&A, BYOK validation & SSRF protection', async () => {
+      const statusRes = await chatRoute.GET();
+      assert.equal(statusRes.status, 200);
+      const statusJson = await statusRes.json();
+      assert.ok(Array.isArray(statusJson.providers));
+      assert.equal(statusJson.providers.some((p) => p.id === 'gemini'), true);
+      assert.equal(statusJson.providers.some((p) => p.id === 'groq'), true);
+      assert.equal(statusJson.providers.some((p) => p.id === 'openai'), true);
+      assert.equal(statusJson.providers.some((p) => p.id === 'openrouter'), true);
+      assert.equal(statusJson.providers.some((p) => p.id === 'anthropic'), true);
+      assert.equal(statusJson.providers.some((p) => p.id === 'custom'), true);
+
+      // Grounded built-in Q&A for guest and authenticated roles
+      const qrAnswer = await chatRoute.POST(
+        makeReq('/api/chat', {
+          method: 'POST',
+          body: { message: 'How does the QR code quishing scanner work?', currentPath: '/scanner/image' },
+        })
+      );
+      assert.equal(qrAnswer.status, 200);
+      const qrChatJson = await qrAnswer.json();
+      assert.equal(qrChatJson.providerUsed, 'built-in');
+      assert.match(qrChatJson.reply, /jsQR/i);
+      assert.equal(qrChatJson.suggestedLinks.some((l) => l.href === '/scanner/image'), true);
+
+      const adminAnswer = await chatRoute.POST(
+        makeReq('/api/chat', {
+          method: 'POST',
+          cookie: adminCookie,
+          body: { message: 'Explain admin incidents, detection rules, and backups', currentPath: '/admin/dashboard' },
+        })
+      );
+      assert.equal(adminAnswer.status, 200);
+      const adminChatJson = await adminAnswer.json();
+      assert.match(adminChatJson.reply, /PostgreSQL|snapshots|Incidents/i);
+
+      // SSRF rejection on private custom endpoint in production
+      const ssrfBlocked = await chatRoute.POST(
+        makeReq('/api/chat', {
+          method: 'POST',
+          cookie: aliceCookie,
+          body: {
+            message: 'Hello',
+            provider: 'custom',
+            apiKey: 'sk-test-123',
+            customBaseUrl: 'http://169.254.169.254/latest/meta-data',
+          },
+        })
+      );
+      assert.equal(ssrfBlocked.status, 400);
+
+      // Empty message rejected
+      const emptyRejected = await chatRoute.POST(
+        makeReq('/api/chat', {
+          method: 'POST',
+          body: { message: '   ' },
+        })
+      );
+      assert.equal(emptyRejected.status, 400);
+
+      // Gemini model name normalization handles AI Studio formats safely
+      assert.equal(chatbotMod.normalizeGeminiModel('models/gemini-2.5-flash'), 'gemini-2.5-flash');
+      assert.equal(chatbotMod.normalizeGeminiModel('Gemini 2.5 Flash'), 'gemini-2.5-flash');
+      assert.equal(
+        chatbotMod.normalizeGeminiModel('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent'),
+        'gemini-2.0-flash'
+      );
+      assert.throws(() => chatbotMod.normalizeGeminiModel('AIzaSyDummyKeyValue1234567890'), /Model Override/);
     });
   } finally {
     await dbHandle.cleanup();

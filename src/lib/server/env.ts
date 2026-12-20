@@ -76,6 +76,7 @@ export interface EnvValidationResult {
     googleSafeBrowsing: boolean;
     alienVaultOtx: boolean;
     upstashRedis: boolean;
+    aiChat: boolean;
   };
 }
 
@@ -129,6 +130,14 @@ export function validateEnvironment(): EnvValidationResult {
       upstashRedis: Boolean(
         process.env.UPSTASH_REDIS_REST_URL?.trim() &&
           process.env.UPSTASH_REDIS_REST_TOKEN?.trim()
+      ),
+      aiChat: Boolean(
+        process.env.GEMINI_API_KEY?.trim() ||
+          process.env.GROQ_API_KEY?.trim() ||
+          process.env.OPENAI_API_KEY?.trim() ||
+          process.env.OPENROUTER_API_KEY?.trim() ||
+          process.env.ANTHROPIC_API_KEY?.trim() ||
+          (process.env.CUSTOM_AI_BASE_URL?.trim() && process.env.CUSTOM_AI_API_KEY?.trim())
       ),
     },
   };

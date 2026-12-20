@@ -4,6 +4,7 @@ import { AuthProvider } from '@/lib/auth';
 import { AppProvider } from '@/lib/store';
 import { ToastProvider } from '@/lib/toast';
 import { ThemeProvider } from '@/lib/theme';
+import { CyberShieldChatbot } from '@/components/chat/CyberShieldChatbot';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -25,6 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <AppProvider>
               <ToastProvider>
                 {children}
+                <CyberShieldChatbot />
               </ToastProvider>
             </AppProvider>
           </AuthProvider>
