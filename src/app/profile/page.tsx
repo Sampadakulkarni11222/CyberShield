@@ -215,7 +215,7 @@ export default function ProfilePage() {
       />
 
       <div className="mb-6">
-        <DemoBanner message="Personal Demonstration Profile: All settings and security checks operate locally on your device in demonstration mode. No personal information is sent to third parties." />
+        <DemoBanner message="Profile Hub: Account details, notification preferences, and submitted feedback persist securely in Supabase PostgreSQL." />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
@@ -252,7 +252,9 @@ export default function ProfilePage() {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-text-muted">Safety Mode:</span>
-                <span className="text-text-secondary font-mono">Simple & Clear</span>
+                <span className="text-text-secondary font-mono">
+                  {plainEnglishMode ? 'Simple & Clear' : 'Technical Forensics'}
+                </span>
               </div>
             </div>
           </div>
@@ -344,14 +346,12 @@ export default function ProfilePage() {
                 <button
                   disabled={savingPrefs}
                   onClick={() => handleTogglePreference('plainEnglishMode', !plainEnglishMode)}
-                  className={`w-11 h-6 rounded-full transition-colors relative shrink-0 p-0.5 ${
-                    plainEnglishMode ? 'bg-primary' : 'bg-surface-raised border border-border-glass'
-                  }`}
+                  className={`w-11 h-6 rounded-full transition-colors relative shrink-0 p-0.5 ${plainEnglishMode ? 'bg-primary' : 'bg-surface-raised border border-border-glass'
+                    }`}
                   aria-label="Toggle Plain English Mode"
                 >
-                  <div className={`size-5 rounded-full bg-background transition-transform ${
-                    plainEnglishMode ? 'translate-x-5' : 'translate-x-0'
-                  }`} />
+                  <div className={`size-5 rounded-full bg-background transition-transform ${plainEnglishMode ? 'translate-x-5' : 'translate-x-0'
+                    }`} />
                 </button>
               </div>
 
@@ -365,14 +365,12 @@ export default function ProfilePage() {
                 <button
                   disabled={savingPrefs}
                   onClick={() => handleTogglePreference('autoWarnHighRisk', !autoWarnHighRisk)}
-                  className={`w-11 h-6 rounded-full transition-colors relative shrink-0 p-0.5 ${
-                    autoWarnHighRisk ? 'bg-primary' : 'bg-surface-raised border border-border-glass'
-                  }`}
+                  className={`w-11 h-6 rounded-full transition-colors relative shrink-0 p-0.5 ${autoWarnHighRisk ? 'bg-primary' : 'bg-surface-raised border border-border-glass'
+                    }`}
                   aria-label="Toggle High-Risk Warning"
                 >
-                  <div className={`size-5 rounded-full bg-background transition-transform ${
-                    autoWarnHighRisk ? 'translate-x-5' : 'translate-x-0'
-                  }`} />
+                  <div className={`size-5 rounded-full bg-background transition-transform ${autoWarnHighRisk ? 'translate-x-5' : 'translate-x-0'
+                    }`} />
                 </button>
               </div>
 
@@ -386,14 +384,12 @@ export default function ProfilePage() {
                 <button
                   disabled={savingPrefs}
                   onClick={() => handleTogglePreference('emailAlerts', !emailAlerts)}
-                  className={`w-11 h-6 rounded-full transition-colors relative shrink-0 p-0.5 ${
-                    emailAlerts ? 'bg-primary' : 'bg-surface-raised border border-border-glass'
-                  }`}
+                  className={`w-11 h-6 rounded-full transition-colors relative shrink-0 p-0.5 ${emailAlerts ? 'bg-primary' : 'bg-surface-raised border border-border-glass'
+                    }`}
                   aria-label="Toggle Scan Notifications"
                 >
-                  <div className={`size-5 rounded-full bg-background transition-transform ${
-                    emailAlerts ? 'translate-x-5' : 'translate-x-0'
-                  }`} />
+                  <div className={`size-5 rounded-full bg-background transition-transform ${emailAlerts ? 'translate-x-5' : 'translate-x-0'
+                    }`} />
                 </button>
               </div>
             </div>

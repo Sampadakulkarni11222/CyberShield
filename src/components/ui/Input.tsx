@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { cn } from '@/lib/utils';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -9,8 +9,10 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   rightElement?: React.ReactNode;
 }
 
-export function Input({ label, error, hint, leftIcon, rightElement, className, id, ...props }: InputProps) {
-  const inputId = id ?? label?.toLowerCase().replace(/\s+/g, '-');
+export function Input({ label, error, hint, leftIcon, rightElement, className, id, name, ...props }: InputProps) {
+  const autoId = useId();
+  const inputId = id ?? (label ? `${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${autoId}` : autoId);
+  const inputName = name ?? inputId;
   return (
     <div className="flex flex-col gap-1.5">
       {label && (
@@ -25,6 +27,7 @@ export function Input({ label, error, hint, leftIcon, rightElement, className, i
         )}
         <input
           id={inputId}
+          name={inputName}
           className={cn(
             'w-full rounded-lg bg-surface border border-border-glass text-text-primary placeholder:text-text-muted',
             'text-sm h-10 px-3',
@@ -53,8 +56,10 @@ interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement
   hint?: string;
 }
 
-export function Textarea({ label, error, hint, className, id, ...props }: TextareaProps) {
-  const inputId = id ?? label?.toLowerCase().replace(/\s+/g, '-');
+export function Textarea({ label, error, hint, className, id, name, ...props }: TextareaProps) {
+  const autoId = useId();
+  const inputId = id ?? (label ? `${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${autoId}` : autoId);
+  const inputName = name ?? inputId;
   return (
     <div className="flex flex-col gap-1.5">
       {label && (
@@ -65,6 +70,7 @@ export function Textarea({ label, error, hint, className, id, ...props }: Textar
       )}
       <textarea
         id={inputId}
+        name={inputName}
         className={cn(
           'w-full rounded-lg bg-surface border border-border-glass text-text-primary placeholder:text-text-muted',
           'text-sm px-3 py-2.5',
@@ -87,8 +93,10 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   options: { value: string; label: string }[];
 }
 
-export function Select({ label, error, options, className, id, ...props }: SelectProps) {
-  const inputId = id ?? label?.toLowerCase().replace(/\s+/g, '-');
+export function Select({ label, error, options, className, id, name, ...props }: SelectProps) {
+  const autoId = useId();
+  const inputId = id ?? (label ? `${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${autoId}` : autoId);
+  const inputName = name ?? inputId;
   return (
     <div className="flex flex-col gap-1.5">
       {label && (
@@ -98,6 +106,7 @@ export function Select({ label, error, options, className, id, ...props }: Selec
       )}
       <select
         id={inputId}
+        name={inputName}
         className={cn(
           'w-full rounded-lg bg-surface border border-border-glass text-text-primary',
           'text-sm h-10 px-3',

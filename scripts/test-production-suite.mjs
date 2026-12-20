@@ -504,6 +504,19 @@ async function run() {
       assert.equal(qrHigh.status, 200);
       assert.equal((await qrHigh.json()).scan.riskLevel, 'high');
 
+      // Regression: hyphenated payment/quishing sample URL without known brand name
+      const qrSampleHigh = await imageScanRoute.POST(
+        makeReq('/api/scans/image', {
+          method: 'POST',
+          cookie: aliceCookie,
+          body: { sourceName: 'Parking_Meter_Quishing_QR.png', qrPayload: 'https://pay-zone4902-meter-verify.com/pay' },
+        })
+      );
+      assert.equal(qrSampleHigh.status, 200);
+      const qrSampleJson = await qrSampleHigh.json();
+      assert.equal(qrSampleJson.scan.riskLevel, 'high');
+      assert.ok(qrSampleJson.scan.riskScore >= 70);
+
       // Real MP4 ftyp header upload
       const mp4Header = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00, 0x00, 0x02, 0x00]);
       const vfd = new FormData();

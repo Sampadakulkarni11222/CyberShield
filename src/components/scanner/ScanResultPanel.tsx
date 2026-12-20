@@ -222,10 +222,10 @@ export function ScanResultPanel({ scan, onReset, isGuest = false }: ScanResultPa
               <span className="text-xs font-bold text-text-primary flex items-center gap-1.5">
                 <Lightbulb size={14} className="text-primary" /> What should you do right now?
               </span>
-              <ul className="space-y-1 text-xs text-text-secondary">
+              <ul className="space-y-1 text-xs text-text-secondary list-none pl-0">
                 {scan.recommendations.slice(0, 2).map((rec, i) => (
                   <li key={i} className="flex items-start gap-2">
-                    <span className="text-primary font-bold font-mono">1.{i + 1}</span>
+                    <span className="text-primary font-bold font-mono shrink-0">→</span>
                     <span>{rec}</span>
                   </li>
                 ))}

@@ -274,7 +274,7 @@ export async function inspectUrlServer(rawUrl: string): Promise<ScanRecord> {
   // Credential / payment lure path keywords
   if (
     (await isRuleEnabled('credential_harvesting')) &&
-    /(login|verify|update-billing|auth|account|confirm|password|wallet|claim|gift|package-delivery|meter)/.test(
+    /(login|verify|update-billing|auth|account|confirm|password|wallet|claim|gift|package-delivery|meter|\/pay\b)/.test(
       hostname + pathAndQuery
     )
   ) {
@@ -287,9 +287,36 @@ export async function inspectUrlServer(rawUrl: string): Promise<ScanRecord> {
         id: 'ind-cred-lure',
         category: 'Credential Harvesting',
         title: 'Sensitive Action Path Keywords',
-        description: 'URL requests login, billing verification, or package tracking on an unverified host.',
+        description: 'URL requests login, payment, billing verification, or package tracking on an unverified host.',
         severity: score >= 60 ? 'high' : 'medium',
         evidenceSnippet: pathAndQuery || hostname,
+      });
+    }
+  }
+
+  // Deceptive multi-hyphen payment / quishing domain lures (e.g., pay-zone4902-meter-verify.com)
+  const isOfficialBrandDomain = Object.values(KNOWN_BRANDS)
+    .flat()
+    .some((d) => hostname === d || hostname.endsWith('.' + d));
+  if (!isOfficialBrandDomain) {
+    const hasPaymentOrMeterTerm = /(^|[.-])(pay|billing|meter|wallet|invoice|refund|claim|parcel|zone\d*)([.-]|$)/.test(
+      hostname
+    );
+    const hasActionVerb = /(^|[.-])(verify|secure|login|auth|update|confirm|express|support|portal)([.-]|$)/.test(
+      hostname
+    );
+    const hyphenCount = (hostname.split('.')[0] || '').split('-').length - 1;
+    if ((hasPaymentOrMeterTerm && hasActionVerb) || (hyphenCount >= 2 && (hasPaymentOrMeterTerm || hasActionVerb))) {
+      score += 34;
+      indicators.push({
+        id: 'ind-quishing-domain',
+        category: 'Domain Deception',
+        title: 'Hyphenated Payment / Verification Lookalike Domain',
+        description:
+          'Hostname combines payment, meter, or billing terms with verification keywords in a deceptive hyphenated structure.',
+        severity: 'high',
+        confidence: 0.88,
+        evidenceSnippet: hostname,
       });
     }
   }
@@ -326,7 +353,19 @@ export async function inspectUrlServer(rawUrl: string): Promise<ScanRecord> {
   if (dnsRes.ips.length > 0) {
     evidence.push(`Live DNS A-record resolved: ${dnsRes.ips.join(', ')}`);
   } else {
-    evidence.push('DNS resolution timed out or domain is offline/sinkholed.');
+    evidence.push('DNS resolution timed out or domain is offline/unregistered.');
+    const isIpHost = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || hostname === 'localhost';
+    if (!isOfficialBrandDomain && !isIpHost) {
+      score += 18;
+      indicators.push({
+        id: 'ind-dns-unverified',
+        category: 'DNS Infrastructure',
+        title: 'Unregistered or Offline Domain Name',
+        description: 'No active public DNS A-record could be resolved for this unverified domain.',
+        severity: 'medium',
+        evidenceSnippet: hostname,
+      });
+    }
   }
 
   if (tlsRes.issuer) {

@@ -121,6 +121,8 @@ export default function ThreatIntelligencePage() {
             <div className="relative">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
               <input
+                id="threat-intel-search"
+                name="threat-intel-search"
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -221,6 +223,8 @@ export default function ThreatIntelligencePage() {
                       </td>
                       <td className="py-3 px-4 text-right">
                         <select
+                          id={`ioc-status-${ti.id}`}
+                          name={`ioc-status-${ti.id}`}
                           aria-label={`Status for ${ti.indicator}`}
                           value={ti.status}
                           disabled={updatingId === ti.id}

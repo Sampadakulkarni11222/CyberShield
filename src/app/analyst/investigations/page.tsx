@@ -62,6 +62,8 @@ export default function InvestigationsQueuePage() {
             <div className="relative">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
               <input
+                id="investigations-search"
+                name="investigations-search"
                 type="text"
                 value={searchTerm}
                 onChange={(e) => {

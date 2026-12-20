@@ -24,7 +24,7 @@ export default function BackupRecoveryPage() {
       const res = await fetch('/api/admin/backups', { method: 'POST' });
       const data = await res.json();
       if (!res.ok) {
-        toast('error', 'Backup Failed', data.error || 'Could not create SQLite snapshot.');
+        toast('error', 'Backup Failed', data.error || 'Could not create PostgreSQL snapshot.');
       } else {
         await refreshState();
         toast(
@@ -44,7 +44,7 @@ export default function BackupRecoveryPage() {
     <AppShell>
       <PageHeader
         title="Disaster Recovery & Immutable Snapshots"
-        subtitle="Manage encrypted SQLite database snapshots, checksums, and system recovery points."
+        subtitle="Manage logical PostgreSQL database snapshots, SHA-256 checksums, and recovery points."
         actions={
           <Button size="sm" loading={isBackingUp} onClick={() => setShowConfirm(true)} leftIcon={<HardDrive size={14} />}>
             Create On-Demand Snapshot
@@ -53,7 +53,7 @@ export default function BackupRecoveryPage() {
       />
 
       <div className="mb-6">
-        <DemoBanner message="Backend Snapshots: Creating a snapshot copies data/cybershield.db to data/backups/ and verifies its SHA-256 checksum." />
+        <DemoBanner message="Backend Snapshots: Creating a snapshot exports a logical PostgreSQL JSON backup with SHA-256 verification and stores it in public.backups." />
       </div>
 
       <Card>
@@ -97,7 +97,7 @@ export default function BackupRecoveryPage() {
           onClose={() => setShowConfirm(false)}
           onConfirm={handleInitiateBackup}
           title="Create System Backup Snapshot"
-          description="Create an on-demand SQLite snapshot of all scan history, detection rules, user profiles, and analyst notes?"
+          description="Create an on-demand logical PostgreSQL snapshot of all scan history, detection rules, cases, and settings?"
           confirmLabel="Initiate Backup"
           variant="primary"
         />

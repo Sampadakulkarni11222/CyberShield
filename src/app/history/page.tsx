@@ -104,7 +104,7 @@ export default function HistoryPage() {
       />
 
       <div className="mb-6">
-        <DemoBanner message="Session state: Scan records are persisted in local browser demonstration storage. Deleting a record updates the active dataset." />
+        <DemoBanner message="History Storage: Scan records are persisted in Supabase PostgreSQL and scoped strictly to your signed-in account. Deleting a record removes it permanently." />
       </div>
 
       {/* Filter and Search Bar */}
@@ -114,6 +114,8 @@ export default function HistoryPage() {
             <div className="relative">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
               <input
+                id="history-search"
+                name="history-search"
                 type="text"
                 value={searchTerm}
                 onChange={(e) => {
