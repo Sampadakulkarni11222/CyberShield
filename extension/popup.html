@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CyberShield Chrome Extension</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <img src="icons/icon48.png" alt="CyberShield" width="26" height="26" />
+      <div>
+        <div class="brand-name">Cyber<span>Shield</span></div>
+        <div id="backend-label" class="brand-sub">https://cyber-shield-steel.vercel.app</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button id="theme-toggle" type="button" class="icon-btn" title="Toggle Dark/Light Theme">Theme</button>
+      <span id="user-role-pill" class="role-pill">GUEST</span>
+    </div>
+  </header>
+
+  <nav class="main-tabs" aria-label="Extension Sections">
+    <button type="button" class="tab-btn active" data-tab="scan">Scan</button>
+    <button type="button" class="tab-btn" data-tab="chat">AI Chat</button>
+    <button type="button" class="tab-btn" data-tab="guard">History/Guard</button>
+    <button type="button" class="tab-btn" data-tab="account">Account</button>
+  </nav>
+
+  <main class="content">
+    <!-- TAB 1: ALL 6 SCANNERS -->
+    <section id="panel-scan" class="panel active">
+      <div class="sub-pills" aria-label="Scanner Types">
+        <button type="button" class="pill-btn active" data-scanner="url">URL</button>
+        <button type="button" class="pill-btn" data-scanner="image">QR / Image</button>
+        <button type="button" class="pill-btn" data-scanner="email">Email</button>
+        <button type="button" class="pill-btn" data-scanner="whatsapp">WhatsApp</button>
+        <button type="button" class="pill-btn" data-scanner="file">File</button>
+        <button type="button" class="pill-btn" data-scanner="video">Video</button>
+      </div>
+
+      <!-- URL Scanner -->
+      <form id="form-url" class="card scanner-form">
+        <div class="row-between">
+          <label for="scan-url-input" class="label">Website / Tab URL</label>
+          <button id="btn-use-current-tab" type="button" class="sample-chip">Use Current Tab</button>
+        </div>
+        <div class="row">
+          <input id="scan-url-input" type="url" class="input mono" placeholder="https://example.com" required />
+          <button type="submit" class="btn btn-primary">Scan</button>
+        </div>
+        <div class="samples">
+          <button type="button" class="sample-chip" data-sample-url="https://secure-login.paypal-verification-auth88.com/login">Fake PayPal</button>
+          <button type="button" class="sample-chip" data-sample-url="https://pay-zone4902-meter-verify.com/pay">Quishing Meter</button>
+          <button type="button" class="sample-chip" data-sample-url="https://github.com">Official GitHub</button>
+        </div>
+      </form>
+
+      <!-- QR / Image Scanner -->
+      <form id="form-image" class="card scanner-form hidden">
+        <label for="scan-qr-file" class="label">Upload QR / Screenshot Image (jsQR local decode)</label>
+        <input id="scan-qr-file" type="file" accept="image/*" class="input" />
+        <label for="scan-qr-url" class="label">Or Image URL / Direct QR Payload</label>
+        <div class="row">
+          <input id="scan-qr-url" type="text" class="input mono" placeholder="https://... or QR payload text" />
+          <button type="submit" class="btn btn-primary">Scan QR</button>
+        </div>
+        <div class="samples">
+          <button type="button" class="sample-chip" id="btn-qr-quishing-sample">Test Parking Quishing QR</button>
+        </div>
+      </form>
+
+      <!-- Email Scanner -->
+      <form id="form-email" class="card scanner-form hidden">
+        <div id="email-auth-hint" class="notice notice-warn hidden">
+          Email scanner requires signing in on the <strong>Account</strong> tab.
+        </div>
+        <label for="scan-email-sender" class="label">Sender Email</label>
+        <input id="scan-email-sender" type="text" class="input" placeholder="security@paypal-alert.com" />
+        <label for="scan-email-subject" class="label">Subject</label>
+        <input id="scan-email-subject" type="text" class="input" placeholder="Urgent: Account Suspended" />
+        <label for="scan-email-body" class="label">Email Message Content</label>
+        <textarea id="scan-email-body" class="textarea" placeholder="Paste suspicious email body here..."></textarea>
+        <button type="submit" class="btn btn-primary">Inspect Email</button>
+      </form>
+
+      <!-- WhatsApp Scanner -->
+      <form id="form-whatsapp" class="card scanner-form hidden">
+        <div id="wa-auth-hint" class="notice notice-warn hidden">
+          WhatsApp scanner requires signing in on the <strong>Account</strong> tab.
+        </div>
+        <label for="scan-wa-text" class="label">Forwarded WhatsApp / SMS Text</label>
+        <textarea id="scan-wa-text" class="textarea" placeholder="Paste forwarded message or link..."></textarea>
+        <div class="row-between">
+          <button type="button" class="sample-chip" id="btn-wa-sample">Load Prize Scam Sample</button>
+          <button type="submit" class="btn btn-primary">Inspect Message</button>
+        </div>
+      </form>
+
+      <!-- File Scanner -->
+      <form id="form-file" class="card scanner-form hidden">
+        <div id="file-auth-hint" class="notice notice-warn hidden">
+          File scanner requires signing in on the <strong>Account</strong> tab.
+        </div>
+        <label for="scan-file-input" class="label">Select File (SHA-256, Entropy & Magic Bytes)</label>
+        <input id="scan-file-input" type="file" class="input" />
+        <div id="file-hash-preview" class="brand-sub hidden"></div>
+        <button type="submit" class="btn btn-primary">Inspect File</button>
+      </form>
+
+      <!-- Video Scanner -->
+      <form id="form-video" class="card scanner-form hidden">
+        <div id="video-auth-hint" class="notice notice-warn hidden">
+          Video scanner requires signing in on the <strong>Account</strong> tab.
+        </div>
+        <label for="scan-video-input" class="label">Select Video (.mp4 / .webm / .mov)</label>
+        <input id="scan-video-input" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" class="input" />
+        <label for="scan-video-caption" class="label">Optional Context / Caption</label>
+        <input id="scan-video-caption" type="text" class="input" placeholder="e.g. Urgent crypto giveaway announcement" />
+        <button type="submit" class="btn btn-primary">Inspect Video</button>
+      </form>
+
+      <div id="scan-error" class="notice notice-err hidden"></div>
+      <div id="scan-loading" class="notice hidden">Analyzing target via CyberShield engine...</div>
+
+      <!-- Result Box -->
+      <div id="scan-result" class="result-card hidden">
+        <div class="row-between">
+          <span id="res-risk-badge" class="badge low">LOW RISK</span>
+          <span id="res-score" class="mono" style="font-weight:800;">0 / 100</span>
+        </div>
+        <div id="res-title" class="verdict-title">Verdict</div>
+        <div id="res-target" class="brand-sub"></div>
+        <p id="res-summary" class="verdict-summary"></p>
+        <ul id="res-indicators" class="ind-list"></ul>
+        <div class="row-between">
+          <button id="btn-open-webapp-history" type="button" class="btn btn-outline btn-sm">Open Web Dashboard</button>
+          <button id="btn-clear-result" type="button" class="btn btn-outline btn-sm">Clear</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: AI CHATBOT -->
+    <section id="panel-chat" class="panel">
+      <div class="row-between">
+        <span id="chat-engine-status" class="brand-sub">Engine: Auto / Built-in</span>
+        <button id="btn-toggle-chat-api" type="button" class="btn btn-outline btn-sm">API Key Settings</button>
+      </div>
+
+      <form id="chat-api-settings" class="card hidden">
+        <label for="ext-chat-provider" class="label">AI Provider</label>
+        <select id="ext-chat-provider" class="select">
+          <option value="auto">Server Auto (Env / Built-in Guide)</option>
+          <option value="gemini">Google Gemini</option>
+          <option value="groq">Groq</option>
+          <option value="openai">OpenAI</option>
+          <option value="openrouter">OpenRouter</option>
+          <option value="anthropic">Anthropic Claude</option>
+          <option value="custom">Custom OpenAI-Compatible</option>
+          <option value="built-in">Built-in Knowledge Guide</option>
+        </select>
+
+        <div id="ext-custom-url-wrap" class="hidden">
+          <label for="ext-chat-baseurl" class="label">Custom Base URL (https://)</label>
+          <input id="ext-chat-baseurl" type="url" class="input" placeholder="https://api.together.xyz/v1" />
+        </div>
+
+        <label for="ext-chat-apikey" class="label">API Key (Optional)</label>
+        <input id="ext-chat-apikey" type="password" class="input mono" placeholder="Paste your API key" />
+
+        <label for="ext-chat-model" class="label">Model Override (Optional)</label>
+        <input id="ext-chat-model" type="text" class="input mono" placeholder="e.g. gemini-2.5-flash" />
+
+        <button type="submit" class="btn btn-primary btn-sm">Save AI Settings</button>
+      </form>
+
+      <div id="chat-messages" class="chat-box">
+        <div class="msg bot">Hi! I'm CyberShield Assistant. Ask me about any scanner, risk score, Chrome tab blocking, or CyberShield feature.</div>
+      </div>
+
+      <div id="chat-error" class="notice notice-err hidden"></div>
+
+      <form id="form-chat" class="row">
+        <input id="chat-input" type="text" class="input" placeholder="Ask about any CyberShield feature..." required />
+        <button type="submit" class="btn btn-primary">Send</button>
+      </form>
+    </section>
+
+    <!-- TAB 3: REAL-TIME GUARD & HISTORY -->
+    <section id="panel-guard" class="panel">
+      <div class="card">
+        <div class="switch-row">
+          <div>
+            <strong>Real-Time Tab Protection</strong>
+            <div class="brand-sub">Auto-block dangerous sites before page load</div>
+          </div>
+          <input id="toggle-protection" type="checkbox" checked />
+        </div>
+        <div class="switch-row">
+          <div>
+            <strong>Strict Mode (Block Medium Risk)</strong>
+            <div class="brand-sub">Also intercept suspicious 35–69 score links</div>
+          </div>
+          <input id="toggle-strict" type="checkbox" />
+        </div>
+        <div class="row-between">
+          <button id="btn-refresh-history" type="button" class="btn btn-outline btn-sm">Refresh History</button>
+          <button id="btn-open-guard-page" type="button" class="btn btn-outline btn-sm">Open Web Guard</button>
+        </div>
+      </div>
+
+      <div id="guard-role-links" class="row hidden"></div>
+
+      <div>
+        <div class="label">Recent Scan History</div>
+        <div id="history-list" class="card">
+          <span class="brand-sub">Sign in on Account tab to view synced PostgreSQL history.</span>
+        </div>
+      </div>
+
+      <div>
+        <div class="label">Browser Intercept Telemetry</div>
+        <div id="events-list" class="card">
+          <span class="brand-sub">No recent browser blocks loaded.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ACCOUNT & BACKEND SETTINGS -->
+    <section id="panel-account" class="panel">
+      <div id="auth-signed-out" class="card">
+        <div class="label">Sign In to Sync Scans, Scanners & Roles</div>
+        <input id="login-email" type="email" class="input" placeholder="Email (e.g. alex.rivera@cybershield.demo)" />
+        <input id="login-password" type="password" class="input" placeholder="Password" />
+        <button id="btn-login" type="button" class="btn btn-primary">Sign In to CyberShield</button>
+        <div id="auth-error" class="notice notice-err hidden"></div>
+      </div>
+
+      <div id="auth-signed-in" class="card hidden">
+        <div class="row-between">
+          <div>
+            <div id="signed-user-name" style="font-weight:800;"></div>
+            <div id="signed-user-email" class="brand-sub"></div>
+          </div>
+          <button id="btn-logout" type="button" class="btn btn-danger btn-sm">Sign Out</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <label for="api-base-select" class="label">CyberShield Server Endpoint</label>
+        <select id="api-base-select" class="select">
+          <option value="https://cyber-shield-steel.vercel.app">Vercel Production (cyber-shield-steel.vercel.app)</option>
+          <option value="http://localhost:3000">Local Development (http://localhost:3000)</option>
+        </select>
+        <div class="row">
+          <input id="api-base-custom" type="url" class="input mono" placeholder="https://cyber-shield-steel.vercel.app" />
+          <button id="btn-save-backend" type="button" class="btn btn-primary btn-sm">Save</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <label for="allowlist-input" class="label">Trusted Domain Allowlist</label>
+        <div class="row">
+          <input id="allowlist-input" type="text" class="input mono" placeholder="example.com" />
+          <button id="btn-add-allowlist" type="button" class="btn btn-outline btn-sm">Add</button>
+        </div>
+        <div id="allowlist-items" class="samples"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="lib/jsQR.js"></script>
+  <script src="lib/local-heuristics.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
